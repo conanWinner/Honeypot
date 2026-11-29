@@ -78,8 +78,8 @@ def _record_failover(role: str, model: str, reason: str) -> None:
 
 
 def schema_hint(schema: type[BaseModel]) -> str:
-    body = schema.model_json_schema()
-    fields = ", ".join(schema.model_fields)
+    body = llm_schema(schema)
+    fields = ", ".join(getattr(schema, "llm_fields", None) or schema.model_fields)
     return (
         "Chỉ trả về một JSON object, không markdown, không lời dẫn. "
         f"Đúng các trường: {fields}. "
@@ -87,12 +87,25 @@ def schema_hint(schema: type[BaseModel]) -> str:
     )
 
 
+def llm_schema(schema: type[BaseModel]) -> dict:
+    """The JSON schema the model is asked to fill. A schema may list `llm_fields` to ask
+    only for what the server reads: every extra field is output tokens, and on the small
+    models output length is most of the latency. Omitted fields take their defaults."""
+    body = schema.model_json_schema()
+    keep = getattr(schema, "llm_fields", None)
+    if keep:
+        props = body.get("properties") or {}
+        body["properties"] = {name: props[name] for name in keep if name in props}
+        body["required"] = [name for name in body.get("required") or [] if name in keep]
+    return body
+
+
 def json_schema_format(schema: type[BaseModel]) -> dict:
     return {
         "type": "json_schema",
         "json_schema": {
             "name": schema.__name__,
-            "schema": schema.model_json_schema(),
+            "schema": llm_schema(schema),
             "strict": False,
         },
     }
@@ -208,18 +221,57 @@ def http_timeout(seconds: float) -> httpx.Timeout:
     return httpx.Timeout(connect=connect, read=max(0.2, seconds - connect), write=min(3.0, seconds), pool=min(1.0, seconds))
 
 
+_client_lock = threading.Lock()
+_shared_client: httpx.Client | None = None
+
+
+def _client() -> httpx.Client:
+    """One pooled client for the router. A fresh httpx.post per call opened a new TLS
+    connection every time: 0.3-1 s each, and the handshake itself was what timed
+    out ("_ssl.c: The handshake operation timed out") on a shaky link."""
+    global _shared_client
+    with _client_lock:
+        if _shared_client is None:
+            _shared_client = httpx.Client(
+                limits=httpx.Limits(max_connections=32, max_keepalive_connections=16, keepalive_expiry=30.0),
+            )
+        return _shared_client
+
+
+def _http_post(url: str, **kwargs) -> httpx.Response:
+    return _client().post(url, **kwargs)
+
+
+# Failures of the link, not of the model: worth one immediate retry on the same
+# model before a failover. A read timeout means the model is slow, so it is not here.
+_TRANSIENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError, httpx.PoolTimeout)
+RETRY_MIN_S = 1.5
+
+
 def post_chat(url: str, api_key: str, payload: dict, timeout: float = 40) -> tuple[int, str, str]:
     headers = request_headers(api_key)
     body = dict(payload)
     # Gemini on 9router otherwise answers as SSE and the JSON body comes back empty.
     body["stream"] = False
-    try:
-        response = httpx.post(url, headers=headers, json=body, timeout=http_timeout(timeout))
-    except httpx.TimeoutException as exc:
-        raise LLMError(f"timeout calling router: {exc}") from exc
-    except httpx.HTTPError as exc:
-        raise LLMError(f"timeout calling router: {exc}") from exc
-    return response.status_code, response.headers.get("content-type", ""), response.text
+    started = time.monotonic()
+    last: Exception | None = None
+    for attempt in range(2):
+        left = float(timeout) - (time.monotonic() - started)
+        if attempt and left < RETRY_MIN_S:
+            break
+        try:
+            response = _http_post(url, headers=headers, json=body, timeout=http_timeout(left))
+        except _TRANSIENT as exc:
+            last = exc
+            if attempt == 0:
+                log.info("router link error, retrying once: %s", type(exc).__name__)
+            continue
+        except httpx.TimeoutException as exc:
+            raise LLMError(f"timeout calling router: {exc}") from exc
+        except httpx.HTTPError as exc:
+            raise LLMError(f"timeout calling router: {exc}") from exc
+        return response.status_code, response.headers.get("content-type", ""), response.text
+    raise LLMError(f"timeout calling router: network error after retry: {last}") from last
 
 
 def status_is_retryable(status: int) -> bool:
@@ -432,7 +484,7 @@ class OpenAIEmbedder:
     def _post(self, model: str, texts: list[str]) -> list[list[float]]:
         payload = {"model": model, "input": texts, "dimensions": self.dim, "encoding_format": "float"}
         try:
-            response = httpx.post(
+            response = _http_post(
                 f"{self.base_url}/embeddings",
                 headers=request_headers(self.api_key),
                 json=payload,

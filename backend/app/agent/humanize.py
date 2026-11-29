@@ -37,6 +37,14 @@ _DISCLAIMER = re.compile(
     r"(?<!\w)chưa\s+(?:chuyển|ck|bấm|cài|làm|trả|thao tác|xác nhận|mở|đọc)(?!\w)",
     re.IGNORECASE,
 )
+_WORRY = re.compile(r"\b(lo|so|chet|hoang|khoc|mat tien|bi khoa|bi phat|bat|toi|khong biet lam sao|huhu)\b")
+
+
+def _fold(text: str) -> str:
+    text = (text or "").lower().replace("đ", "d")
+    return "".join(ch for ch in unicodedata.normalize("NFD", text) if unicodedata.category(ch) != "Mn")
+
+
 _SENTENCE = re.compile(r"[^.!?…]+[.!?…]*")
 
 
@@ -162,6 +170,11 @@ def humanize(text: str, persona_id: str, recent: list[str] | None = None, seed: 
     body = re.sub(r"\.{4,}", "...", body)
     emoticons = style.get("emoticons") or []
     if emoticons and _rng(seed, "emo") < 0.15 and not re.search(r"[:=^@]", body[-3:]):
+        # A laughing ":))" after "lo quá" reads wrong; worried lines get a worried one.
+        if _WORRY.search(_fold(body)):
+            emoticons = [item for item in emoticons if item in {"huhu", ":(", "@@"}] or ["huhu"]
+        else:
+            emoticons = [item for item in emoticons if item not in {"huhu", ":("}] or emoticons
         body = body.rstrip(".") + " " + emoticons[int(_rng(seed, "emo-pick") * len(emoticons)) % len(emoticons)]
     # Diacritics depend on the keyboard someone has set up, so decide once per
     # conversation, not per message: flipping between the two looks scripted.

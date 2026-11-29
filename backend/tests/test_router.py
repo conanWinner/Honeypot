@@ -89,7 +89,7 @@ def test_every_chat_call_sets_stream_false(monkeypatch):
         payloads.append(dict(json or {}))
         return Response()
 
-    monkeypatch.setattr("app.llm.openai_provider.httpx.post", fake_post)
+    monkeypatch.setattr("app.llm.openai_provider._http_post", fake_post)
     provider = OpenAIProvider("secret-key", "ag/gemini-3.8-flash-low", "https://router.example/v1")
     provider.complete(PersonaOutput, "system", "user")
     provider.complete_text("system", "user", role="sim", max_tokens=120, timeout=7)
@@ -292,3 +292,37 @@ def test_rate_limited_model_cools_down_and_role_goes_to_fallback(monkeypatch):
     provider.complete(SafetyOutput, "s", "u", model="ag/gemini-3.8-flash-low", fallback_model="cx/gpt-5.6-luna", timeout=5)
     # Second call skips the cooling model entirely.
     assert calls == ["cx/gpt-5.6-luna"]
+
+
+def test_link_error_is_retried_once_but_a_slow_model_is_not(monkeypatch):
+    import httpx
+
+    from app.llm import openai_provider as op
+
+    class Ok:
+        status_code = 200
+        headers = {"content-type": "application/json"}
+        text = '{"choices":[{"message":{"content":"{}"}}]}'
+
+    calls = []
+
+    def flaky(url, **kwargs):
+        calls.append(kwargs["timeout"].read)
+        if len(calls) == 1:
+            raise httpx.ConnectError("[Errno 101] Network is unreachable")
+        return Ok()
+
+    monkeypatch.setattr(op, "_http_post", flaky)
+    status, _, _ = op.post_chat("https://router.example/v1/chat/completions", "k", {"model": "cx/gpt-5.6-luna"}, timeout=8)
+    assert status == 200 and len(calls) == 2
+
+    slow_calls = []
+
+    def slow(url, **kwargs):
+        slow_calls.append(1)
+        raise httpx.ReadTimeout("The read operation timed out")
+
+    monkeypatch.setattr(op, "_http_post", slow)
+    with pytest.raises(op.LLMError, match="timeout"):
+        op.post_chat("https://router.example/v1/chat/completions", "k", {"model": "cx/gpt-5.6-luna"}, timeout=8)
+    assert slow_calls == [1]

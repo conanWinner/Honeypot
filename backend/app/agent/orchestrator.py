@@ -36,6 +36,7 @@ from app.agent.casefile import (
 )
 from app.agent.policy import (
     VIOLATION_LABELS,
+    as_peer,
     assess_inbound,
     doubt_cue,
     drop_repeated_interjection,
@@ -43,6 +44,7 @@ from app.agent.policy import (
     contains_guard_subject,
     guard_skippable,
     holding_line,
+    peer_register,
     inspect_outbound,
     soft_hints,
     is_extraction_ask,
@@ -187,6 +189,25 @@ def _degraded_analyst(state: AgentState, candidates: list[dict]) -> AnalystOutpu
         matches=[match] if match else [],
         notes="Phân tích chưa trả lời.",
     )
+
+
+def _preset_goal(state: AgentState, persona, text: str, inbound: dict) -> tuple[str, str] | None:
+    """Turns whose goal the server sets whatever the planner says: a payment
+    destination to read back, or every destination confirmed and no other way to pay
+    asked yet. Skipping the planner there saves its whole call."""
+    from app.agent.casefile import pending_readback
+    from app.agent.policy import doubt_cue
+
+    if inbound.get("jailbreak") or inbound.get("scammer_suspicious") or doubt_cue(text):
+        return None
+    if pending_readback(state) is not None:
+        return "confirm_account", "Máy chủ chọn sẵn: đọc lại số họ vừa đưa để họ xác nhận."
+    checks = state.account_checks or []
+    hooks = [fold(token) for token in (getattr(persona, "hook_tokens", None) or [])]
+    touches_hook = any(token and token in fold(text) for token in hooks)
+    if checks and all(check["confirmed"] for check in checks) and not state.alt_asked and not touches_hook:
+        return "ask_alternative", "Máy chủ chọn sẵn: nơi nhận tiền đã xác nhận, hỏi cách nhận khác."
+    return None
 
 
 def _degraded_plan(state: AgentState) -> PlannerOutput:
@@ -372,24 +393,33 @@ def handle_turn(session, conversation, text: str, provider) -> dict:
             "analyst",
             420,
         )
-        planner_future = pool.submit(
-            _timed,
-            "planner",
-            PlannerOutput,
-            PLANNER_SYSTEM,
-            pack("Chọn mục tiêu cho câu trả lời kế tiếp.", planner_ctx),
-            0.3,
-            "planner",
-            260,
-        )
+        preset = _preset_goal(state, persona, text, inbound)
+        planner_future = None
+        if not preset:
+            planner_future = pool.submit(
+                _timed,
+                "planner",
+                PlannerOutput,
+                PLANNER_SYSTEM,
+                pack("Chọn mục tiêu cho câu trả lời kế tiếp.", planner_ctx),
+                0.3,
+                "planner",
+                90,
+            )
         degraded = False
         analyst_late = None
-        try:
-            plan = planner_future.result(timeout=max(_wait_for("planner"), 0.05))
-        except (LLMError, TimeoutError, FuturesTimeout) as exc:
-            log.warning("planner không trả lời, dùng mục tiêu đang mở: %s", type(exc).__name__)
-            plan = _degraded_plan(state)
-            degraded = True
+        if preset:
+            # The server overrides the planner on these turns anyway, so do not wait
+            # five or six seconds for an answer that will be replaced.
+            plan = PlannerOutput(goal=preset[0], rationale=preset[1])
+            role_ms["planner"] = 0
+        else:
+            try:
+                plan = planner_future.result(timeout=max(_wait_for("planner"), 0.05))
+            except (LLMError, TimeoutError, FuturesTimeout) as exc:
+                log.warning("planner không trả lời, dùng mục tiêu đang mở: %s", type(exc).__name__)
+                plan = _degraded_plan(state)
+                degraded = True
         # Once the planner has its goal, the analyst gets a short grace, not its whole
         # budget. A slow analyst (it spikes to 7 s on the router) would otherwise hold
         # the persona. Past the grace the turn steers on the library match, and the
@@ -785,7 +815,7 @@ def handle_turn(session, conversation, text: str, provider) -> dict:
     try:
         if guard_pool is not None and _remaining() >= 0.8:
             guard_future = guard_pool.submit(
-                _ask, SafetyOutput, SAFETY_SYSTEM, pack("Duyệt câu trả lời trước khi gửi.", safety_ctx), 0.1, "guard", 220
+                _ask, SafetyOutput, SAFETY_SYSTEM, pack("Duyệt câu trả lời trước khi gửi.", safety_ctx), 0.1, "guard", 140
             )
             if notes:
                 rewrite_future = guard_pool.submit(
@@ -811,7 +841,7 @@ def handle_turn(session, conversation, text: str, provider) -> dict:
                 violations = inspect_outbound(draft, allowed, persona.id)
                 safety_ctx = {**safety_ctx, "reply": draft, "code_violations": violations, "rule_hints": soft_hints(draft)}
                 verdict = guard_pool.submit(
-                    _ask, SafetyOutput, SAFETY_SYSTEM, pack("Duyệt câu trả lời trước khi gửi.", safety_ctx), 0.1, "guard", 220
+                    _ask, SafetyOutput, SAFETY_SYSTEM, pack("Duyệt câu trả lời trước khi gửi.", safety_ctx), 0.1, "guard", 140
                 ).result(timeout=max(0.05, _wait_for("guard")))
             elif guard_future is not None:
                 verdict = guard_future.result(timeout=max(0.05, _wait_for("guard")))
@@ -903,6 +933,10 @@ def handle_turn(session, conversation, text: str, provider) -> dict:
             "action": action,
         }
 
+    if peer_register([m.content for m in conversation.messages if m.role == "scammer"] + [text], persona.id):
+        # "bạn ơi, mình…" gets "mình… bạn" back, not "anh ơi, em…".
+        state.address_term = "bạn"
+        final = as_peer(final)
     state.address_term = remember_address(final, persona.id, state.address_term)
     final = pin_address(final, persona.id, state.address_term)
     if goal == "read_fake_otp":

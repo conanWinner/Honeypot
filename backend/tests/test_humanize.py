@@ -208,3 +208,11 @@ def test_age_shapes_typing():
     shortened = [out for out in young_out if {"ko", "e", "a", "bt", "ck", "bn", "z", "ntn"} & set(out.replace(",", " ").replace("?", " ").split())]
     assert len(shortened) >= 9
     assert all(out[0].islower() for out in young_out)
+
+
+def test_worried_line_never_gets_a_laughing_emoticon():
+    from app.agent.humanize import humanize
+
+    outs = [humanize("hả, mình đang trên lớp mà tự nhiên xin mã thấy lo quá", "minh-sv", [], seed=f"w{i}:3") for i in range(60)]
+    assert not any(":))" in out or "=))" in out for out in outs)
+    assert any(out.endswith(("huhu", ":(", "@@")) for out in outs)
