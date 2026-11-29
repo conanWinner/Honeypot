@@ -602,6 +602,35 @@ def remember_address(text: str, persona_id: str, current: str) -> str:
     return ""
 
 
+_KIN_NOUN = r"(?:gái|trai|bé|họ|út|ruột|nhỏ)"
+
+
+def peer_register(scammer_lines: list[str], persona_id: str) -> bool:
+    """The scammer talks as a peer ("mình" for themselves, "bạn" for the victim) and
+    this persona may answer that way. Young people mirror it; "anh ơi, em…" back to a
+    "bạn ơi, mình…" message reads like a script."""
+    from app.data.personas import PRONOUNS
+
+    spec = PRONOUNS.get(persona_id) or {}
+    if "bạn" not in [w.lower() for w in spec.get("other") or []] or "mình" not in [w.lower() for w in spec.get("self") or []]:
+        return False
+    said = " ".join(scammer_lines[-4:])
+    calls_ban = re.search(r"(?<!\w)bạn(?!\w)", said, re.IGNORECASE)
+    says_minh = re.search(r"(?<!\w)mình(?!\w)", said, re.IGNORECASE)
+    calls_older = re.search(r"(?<!\w)(?:anh|chị)\s+(?:ơi|à|nhé|nha)|(?<!\w)em\s+(?:ơi|à)(?!\w)", said, re.IGNORECASE)
+    return bool(calls_ban and says_minh and not calls_older)
+
+
+def as_peer(text: str) -> str:
+    """Rewrite "em" (self) to "mình", keeping "em gái", "em trai"."""
+    return re.sub(
+        rf"(?<!\w)(em|e)(?!\w)(?!\s+{_KIN_NOUN})",
+        lambda m: "Mình" if m.group(1)[0].isupper() else "mình",
+        text or "",
+        flags=re.IGNORECASE,
+    )
+
+
 def pin_address(text: str, persona_id: str, term: str) -> str:
     if not term:
         return text or ""
@@ -677,8 +706,16 @@ _HOLD_YOUNG = [
 ]
 
 
+# Teencode back to full words, so "e chưa hiểu, a nói lại đc ko" and "em chưa hiểu,
+# anh nói lại được không" count as the same line.
+_UNSHORT = {"e": "em", "a": "anh", "c": "chi", "ko": "khong", "k": "khong", "dc": "duoc", "j": "gi",
+            "z": "vay", "v": "vay", "r": "roi", "bt": "biet", "ck": "chuyen khoan", "tk": "tai khoan",
+            "mk": "minh", "trc": "truoc", "bn": "bao nhieu", "vs": "voi", "thui": "thoi", "ntn": "nhu the nao"}
+
+
 def _norm_line(text: str) -> str:
-    return re.sub(r"[^\w]+", " ", fold(text or "")).strip()
+    words = re.sub(r"[^\w]+", " ", fold(text or "")).split()
+    return " ".join(_UNSHORT.get(word, word) for word in words)
 
 
 def holding_line(persona_id: str, recent: list[str] | None = None, self_term: str = "") -> str:

@@ -97,3 +97,27 @@ def test_repeated_two_word_reaction_is_dropped_even_without_diacritics():
 
     assert drop("Chết thật, bác sợ lắm.", ["Chet that... bac co biet gi dau"], ["Chết thật"]) == "Bác sợ lắm."
     assert drop("Thế à, chú không rành.", ["Ờ", "Thế à cháu"], ["Thế à"]) == "Chú không rành."
+
+
+def test_peer_register_is_mirrored(client):
+    from app.agent.policy import as_peer, peer_register
+    from app.agent.textutil import fold
+
+    assert peer_register(["Ê bạn ơi, em gái mình đang thi, bạn bình chọn giúp mình với."], "minh-sv")
+    assert not peer_register(["Chào em, anh bên phòng đào tạo."], "minh-sv")
+    assert not peer_register(["bạn ơi mình nhờ chút"], "ong-sau")
+    assert as_peer("em chưa hiểu, em gái bạn thi gì") == "mình chưa hiểu, em gái bạn thi gì"
+    started = client.post("/api/demo/start", params={"id": "moi-binh-chon-minh"}).json()
+    body = client.post(f"/api/conversations/{started['id']}/messages", json={"text": started["demo_lines"][0]}).json()
+    reply = fold(body["victim_message"]["content"])
+    assert " anh " not in f" {reply} " and " em " not in f" {reply} ", reply
+
+
+def test_fallback_lines_do_not_repeat_across_teencode():
+    from app.agent.policy import fallback_reply, holding_line
+
+    first = holding_line("minh-sv", [])
+    shortened = first.replace("em", "e").replace("anh", "a").replace("được", "đc").replace("không", "ko")
+    assert holding_line("minh-sv", [shortened]) != first
+    line = fallback_reply("minh-sv", [])
+    assert fallback_reply("minh-sv", [line.replace("em", "e").replace("không", "ko")]) != line

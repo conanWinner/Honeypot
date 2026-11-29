@@ -36,6 +36,7 @@ from app.agent.casefile import (
 )
 from app.agent.policy import (
     VIOLATION_LABELS,
+    as_peer,
     assess_inbound,
     doubt_cue,
     drop_repeated_interjection,
@@ -43,6 +44,7 @@ from app.agent.policy import (
     contains_guard_subject,
     guard_skippable,
     holding_line,
+    peer_register,
     inspect_outbound,
     soft_hints,
     is_extraction_ask,
@@ -903,6 +905,10 @@ def handle_turn(session, conversation, text: str, provider) -> dict:
             "action": action,
         }
 
+    if peer_register([m.content for m in conversation.messages if m.role == "scammer"] + [text], persona.id):
+        # "bạn ơi, mình…" gets "mình… bạn" back, not "anh ơi, em…".
+        state.address_term = "bạn"
+        final = as_peer(final)
     state.address_term = remember_address(final, persona.id, state.address_term)
     final = pin_address(final, persona.id, state.address_term)
     if goal == "read_fake_otp":
