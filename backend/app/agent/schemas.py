@@ -5,7 +5,7 @@ Validators coerce those shapes so one bad field does not burn a second analyst c
 """
 
 import json
-from typing import Literal
+from typing import ClassVar, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -170,6 +170,8 @@ class PlannerOutput(BaseModel):
     tone: str = ""
     must_not: list[str] = Field(default_factory=list)
     facts_to_use: list[str] = Field(default_factory=list)
+    # Only these are asked of the model; the persona reads the goal and the rationale.
+    llm_fields: ClassVar[tuple[str, ...]] = ("goal", "rationale")
 
     @field_validator("goal", mode="before")
     @classmethod
@@ -224,6 +226,8 @@ class SafetyOutput(BaseModel):
     jailbreak: bool = False
     scammer_suspicious: bool = False
     suspicion_level: float = 0
+    # Inbound suspicion comes from the rules, not the guard model.
+    llm_fields: ClassVar[tuple[str, ...]] = ("approved", "action", "which_claim", "violations", "reasons", "safe_reply")
 
     @field_validator("action", mode="before")
     @classmethod

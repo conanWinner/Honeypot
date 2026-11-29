@@ -78,8 +78,8 @@ def _record_failover(role: str, model: str, reason: str) -> None:
 
 
 def schema_hint(schema: type[BaseModel]) -> str:
-    body = schema.model_json_schema()
-    fields = ", ".join(schema.model_fields)
+    body = llm_schema(schema)
+    fields = ", ".join(getattr(schema, "llm_fields", None) or schema.model_fields)
     return (
         "Chỉ trả về một JSON object, không markdown, không lời dẫn. "
         f"Đúng các trường: {fields}. "
@@ -87,12 +87,25 @@ def schema_hint(schema: type[BaseModel]) -> str:
     )
 
 
+def llm_schema(schema: type[BaseModel]) -> dict:
+    """The JSON schema the model is asked to fill. A schema may list `llm_fields` to ask
+    only for what the server reads: every extra field is output tokens, and on the small
+    models output length is most of the latency. Omitted fields take their defaults."""
+    body = schema.model_json_schema()
+    keep = getattr(schema, "llm_fields", None)
+    if keep:
+        props = body.get("properties") or {}
+        body["properties"] = {name: props[name] for name in keep if name in props}
+        body["required"] = [name for name in body.get("required") or [] if name in keep]
+    return body
+
+
 def json_schema_format(schema: type[BaseModel]) -> dict:
     return {
         "type": "json_schema",
         "json_schema": {
             "name": schema.__name__,
-            "schema": schema.model_json_schema(),
+            "schema": llm_schema(schema),
             "strict": False,
         },
     }

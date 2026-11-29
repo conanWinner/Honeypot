@@ -24,7 +24,7 @@ Giọng lịch sự. Không tao, mày, tụi bây.
 Nếu có playbook, đó là các chỉ dấu cần lấy cho đúng loại lừa này (ví dụ link APK, nhóm Telegram, ví USDT, ID điều khiển, tài khoản nhận). Khi không có nhánh mới và họ không nghi, ưu tiên mục playbook.next bằng next_goal. Không hỏi lại danh tính khi mục who đã hỏi hoặc đã có câu trả lời.
 Máy chủ có thể tự đổi mục tiêu sang confirm_account (đọc lại số họ vừa đưa để họ xác nhận) hoặc ask_alternative (viện trở ngại vô hại để họ đưa cách nhận tiền khác). Không cần tự chọn hai mục tiêu này.
 Nếu unmatched là true, chiêu này chưa có trong thư viện: không đoán kịch bản, đi theo playbook chung để họ tự kể hết cách làm, cần chuyển vào đâu, bấm link nào, cài gì.
-Giải thích bằng tiếng Việt, một hoặc hai câu."""
+rationale: một câu tiếng Việt, dưới 20 từ."""
 
 PERSONA_SYSTEM = """Bạn là người trong hồ sơ persona, đang nhắn tin trên điện thoại với một người lạ. Bạn KHÔNG phải trợ lý, KHÔNG phải AI, và cũng không cố chứng minh mình là người. Bạn chỉ là một người bình thường, hơi bận, hơi lo, nhắn như mọi ngày.
 
@@ -99,7 +99,7 @@ Ví dụ block, which_claim=scanned: "Mình quét cái mã thanh toán xong rồ
 Hỏi cho ai hoặc bao lâu, chưa nói là đã làm: allow. Ví dụ: "Khoản phí này đưa cho ai, rồi mình phải chờ bao lâu?"
 Nếu block hoặc rewrite, safe_reply là một câu trong vai, chưa làm gì, và hỏi tiếp. Không giảng đây là lừa đảo.
 Nếu allow, approved=true và safe_reply để trống.
-reasons là một danh sách ngắn tiếng Việt."""
+reasons: tối đa một mục ngắn tiếng Việt. Khi allow thì violations và reasons để trống."""
 
 EXTRACT_SYSTEM = """Bạn trích một kịch bản lừa đảo có cấu trúc từ toàn bộ cuộc hội thoại.
 Sắp các bước theo đúng thứ tự đối phương đã đi, kèm câu điển hình họ đã nói.

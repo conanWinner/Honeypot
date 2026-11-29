@@ -135,3 +135,38 @@ def test_zero_grace_waits_for_the_analyst(client):
     assert elapsed >= 1.2
     assert body["panel"]["analyst_status"] == "on_time"
     assert body["panel"]["extracted_fact"] == "FACT-FROM-SLOW-ANALYST"
+
+
+def test_planner_is_skipped_when_the_server_sets_the_goal(client):
+    from app.llm.mock import MockProvider
+
+    calls = []
+
+    class Count(MockProvider):
+        def complete(self, schema, system, user, temperature=0.4, thinking=False, **kwargs):
+            calls.append(schema.__name__)
+            return super().complete(schema, system, user, temperature, thinking=thinking, **kwargs)
+
+    client.app.state.provider = Count()
+    try:
+        created = client.post("/api/conversations", json={"persona_id": "tuan-vp"}).json()
+        url = f"/api/conversations/{created['id']}/messages"
+        client.post(url, json={"text": "Em bên ngân hàng, tài khoản anh bị trừ phí bảo hiểm, muốn hủy phải đóng phí."})
+        calls.clear()
+        body = client.post(url, json={"text": "Anh chuyển phí hủy 500 nghìn vào số tài khoản 9704229912345 MB Bank."}).json()
+    finally:
+        client.app.state.provider = MockProvider()
+    assert body["panel"]["goal"]["goal"] == "confirm_account"
+    assert "PlannerOutput" not in calls
+    assert "9704229912345" in body["victim_message"]["content"].replace(" ", "")
+
+
+def test_models_are_asked_only_for_fields_the_server_reads():
+    from app.agent.schemas import PlannerOutput, SafetyOutput
+    from app.llm.openai_provider import llm_schema, schema_hint
+
+    assert set(llm_schema(PlannerOutput)["properties"]) == {"goal", "rationale"}
+    assert "must_not" not in schema_hint(PlannerOutput)
+    assert "suspicion_level" not in llm_schema(SafetyOutput)["properties"]
+    # Omitted fields still parse to their defaults.
+    assert PlannerOutput.model_validate({"goal": "stall"}).must_not == []
