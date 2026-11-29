@@ -44,7 +44,7 @@ def test_embedder_sends_dimensions_and_truncates(monkeypatch):
         seen["ua"] = headers["User-Agent"]
         return _Resp(200, {"data": [{"index": i, "embedding": [1.0] * 1536} for i in range(len(json["input"]))]})
 
-    monkeypatch.setattr(op.httpx, "post", fake_post)
+    monkeypatch.setattr(op, "_http_post", fake_post)
     emb = op.OpenAIEmbedder("k", "https://x/v1", "m", 768)
     vectors = emb.embed(["a", "b"])
     assert seen["dimensions"] == 768 and seen["ua"].startswith("honeypot")
@@ -59,7 +59,7 @@ def test_embedder_pauses_on_429(monkeypatch):
         calls.append(1)
         return _Resp(429, text="rate")
 
-    monkeypatch.setattr(op.httpx, "post", fake_post)
+    monkeypatch.setattr(op, "_http_post", fake_post)
     emb = op.OpenAIEmbedder("k", "https://x/v1", "m", 768)
     with pytest.raises(LLMError, match="paused"):
         emb.embed(["a"])

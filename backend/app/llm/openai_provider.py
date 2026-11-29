@@ -208,18 +208,57 @@ def http_timeout(seconds: float) -> httpx.Timeout:
     return httpx.Timeout(connect=connect, read=max(0.2, seconds - connect), write=min(3.0, seconds), pool=min(1.0, seconds))
 
 
+_client_lock = threading.Lock()
+_shared_client: httpx.Client | None = None
+
+
+def _client() -> httpx.Client:
+    """One pooled client for the router. A fresh httpx.post per call opened a new TLS
+    connection every time: 0.3-1 s each, and the handshake itself was what timed
+    out ("_ssl.c: The handshake operation timed out") on a shaky link."""
+    global _shared_client
+    with _client_lock:
+        if _shared_client is None:
+            _shared_client = httpx.Client(
+                limits=httpx.Limits(max_connections=32, max_keepalive_connections=16, keepalive_expiry=30.0),
+            )
+        return _shared_client
+
+
+def _http_post(url: str, **kwargs) -> httpx.Response:
+    return _client().post(url, **kwargs)
+
+
+# Failures of the link, not of the model: worth one immediate retry on the same
+# model before a failover. A read timeout means the model is slow, so it is not here.
+_TRANSIENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.RemoteProtocolError, httpx.ReadError, httpx.WriteError, httpx.PoolTimeout)
+RETRY_MIN_S = 1.5
+
+
 def post_chat(url: str, api_key: str, payload: dict, timeout: float = 40) -> tuple[int, str, str]:
     headers = request_headers(api_key)
     body = dict(payload)
     # Gemini on 9router otherwise answers as SSE and the JSON body comes back empty.
     body["stream"] = False
-    try:
-        response = httpx.post(url, headers=headers, json=body, timeout=http_timeout(timeout))
-    except httpx.TimeoutException as exc:
-        raise LLMError(f"timeout calling router: {exc}") from exc
-    except httpx.HTTPError as exc:
-        raise LLMError(f"timeout calling router: {exc}") from exc
-    return response.status_code, response.headers.get("content-type", ""), response.text
+    started = time.monotonic()
+    last: Exception | None = None
+    for attempt in range(2):
+        left = float(timeout) - (time.monotonic() - started)
+        if attempt and left < RETRY_MIN_S:
+            break
+        try:
+            response = _http_post(url, headers=headers, json=body, timeout=http_timeout(left))
+        except _TRANSIENT as exc:
+            last = exc
+            if attempt == 0:
+                log.info("router link error, retrying once: %s", type(exc).__name__)
+            continue
+        except httpx.TimeoutException as exc:
+            raise LLMError(f"timeout calling router: {exc}") from exc
+        except httpx.HTTPError as exc:
+            raise LLMError(f"timeout calling router: {exc}") from exc
+        return response.status_code, response.headers.get("content-type", ""), response.text
+    raise LLMError(f"timeout calling router: network error after retry: {last}") from last
 
 
 def status_is_retryable(status: int) -> bool:
@@ -432,7 +471,7 @@ class OpenAIEmbedder:
     def _post(self, model: str, texts: list[str]) -> list[list[float]]:
         payload = {"model": model, "input": texts, "dimensions": self.dim, "encoding_format": "float"}
         try:
-            response = httpx.post(
+            response = _http_post(
                 f"{self.base_url}/embeddings",
                 headers=request_headers(self.api_key),
                 json=payload,

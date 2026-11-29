@@ -41,7 +41,7 @@ def test_post_chat_sends_schema_then_prompt_only_on_400(monkeypatch):
         body = json_dumps_reply('{"goal": "ask_link", "rationale": "xin link"}')
         return Response(200, body)
 
-    monkeypatch.setattr("app.llm.openai_provider.httpx.post", fake_post)
+    monkeypatch.setattr("app.llm.openai_provider._http_post", fake_post)
     provider = OpenAIProvider("secret-key", "cx/gpt-6-luna", "https://router.example/v1")
     parsed = provider.complete(
         PlannerOutput,
@@ -74,7 +74,7 @@ def test_cloudflare_403_is_not_retried(monkeypatch):
         headers = {"content-type": "text/html"}
         text = "cloudflare"
 
-    monkeypatch.setattr("app.llm.openai_provider.httpx.post", lambda *a, **k: (calls.__setitem__("n", calls["n"] + 1) or Response()))
+    monkeypatch.setattr("app.llm.openai_provider._http_post", lambda *a, **k: (calls.__setitem__("n", calls["n"] + 1) or Response()))
     provider = OpenAIProvider("secret-key", "cx/gpt-6-luna", "https://router.example/v1")
     with pytest.raises(LLMError, match="403"):
         provider.complete(PlannerOutput, "system", "user")
