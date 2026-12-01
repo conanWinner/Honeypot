@@ -2,7 +2,7 @@
 
 Mặc định lấy từ `backend/app/config.py`. `.env.example` liệt kê các biến thường sửa khi chạy thật. Không ghi khóa thật vào repo. Để trống khóa thì API chạy `MockProvider` và giao diện hiện banner mô phỏng.
 
-`docker compose` chỉ đưa vào container `honeypot-api` các biến có mặt trong khối `environment` của `docker-compose.yml`: khóa, `OPENAI_BASE_URL`, `OPENAI_MODEL`, sáu model vai chính, `MODEL_SIM_FALLBACK`, `TIMEOUT_SIM`, `TIMEOUT_SIM_FALLBACK`, `LLM_PROVIDER`, các biến Gemini, và `ADMIN_TOKEN`. Biến không nằm trong khối đó dùng mặc định của `config.py` bên trong image, kể cả khi đã sửa trong `.env` trên máy host. `DATABASE_URL` trong Compose trỏ tới `honeypot-db:5432`, không dùng URL localhost của file `.env`.
+`docker compose` chỉ đưa vào container `honeypot-api` các biến có mặt trong khối `environment` của `docker-compose.yml`: khóa, `OPENAI_BASE_URL`, `OPENAI_MODEL`, sáu model vai chính, `MODEL_SIM_FALLBACK`, `TIMEOUT_SIM`, `TIMEOUT_SIM_FALLBACK`, `LLM_PROVIDER`, các biến Gemini, `ADMIN_TOKEN`, các biến giới hạn lượt và `CORS_ORIGINS`. Compose đặt cố định `TRUST_PROXY=true`. Biến không nằm trong khối đó dùng mặc định của `config.py` bên trong image, kể cả khi đã sửa trong `.env` trên máy host. `DATABASE_URL` trong Compose trỏ tới `honeypot-db:5432`, không dùng URL localhost của file `.env`.
 
 | Biến | Mặc định | Ý nghĩa |
 | --- | --- | --- |
@@ -53,6 +53,13 @@ Mặc định lấy từ `backend/app/config.py`. `.env.example` liệt kê các
 | `EMBED_COS_SPAN` | -1 | Bề rộng cosine. Giá trị không dương dùng bề rộng của nhà cung cấp (0.5 với text-embedding-3) |
 | `AGENT_AGGRESSIVENESS` | `normal` | `cautious`, `normal`, hoặc `persistent` |
 | `ADMIN_TOKEN` | trống | Nếu đặt, toàn bộ API vận hành (hội thoại, hồ sơ, demo, kiểm duyệt, đồ thị và xuất CSV) cần header `X-Admin-Token`. Trống thì cửa demo mở; chưa có phân quyền theo người dùng |
+| `RATE_LIMIT_ENABLED` | `true` | Bật giới hạn lượt cho POST `/api/*`. Yêu cầu kèm đúng `X-Admin-Token` không bị giới hạn |
+| `RATE_LLM_PER_MINUTE` | 10 | Lượt gọi LLM mỗi IP mỗi phút: kiểm tra tin, chat, trích xuất, luyện tập, demo. `0` là không giới hạn |
+| `RATE_LLM_PER_DAY` | 200 | Lượt gọi LLM mỗi IP trong 24 giờ gần nhất |
+| `RATE_OTHER_PER_MINUTE` | 60 | Các POST còn lại, mỗi IP mỗi phút |
+| `LLM_DAILY_REQUESTS` | 3000 | Trần lượt gọi LLM của cả hệ thống mỗi ngày (giờ UTC). Một lượt chat gọi model vài lần, nên đây là trần chi phí thô |
+| `TRUST_PROXY` | `false` | Lấy IP người dùng từ header `X-Real-IP` do nginx đặt. Chỉ bật khi API không nhận kết nối trực tiếp từ ngoài, nếu không người dùng tự đặt header để lách giới hạn |
+| `CORS_ORIGINS` | trống | Các origin khác được gọi API, phân cách bằng dấu phẩy. Trống là chỉ cùng origin |
 | `TELEGRAM_BOT_TOKEN` | trống | Token BotFather; chỉ dùng khi chủ động chạy `scripts.telegram_bot`, không tự bật cùng API |
 | `TELEGRAM_ALLOWED_USER_IDS` | trống | Danh sách ID số người thử, phân cách bằng dấu phẩy; bắt buộc với worker. Chỉ chat riêng, xem `telegram-pilot.md` |
 | `DATABASE_URL` | `postgresql+psycopg://gianan:gianan@localhost:5433/gianan` | `postgres://` và `postgresql://` của Render hoặc Railway được đổi sang driver psycopg |

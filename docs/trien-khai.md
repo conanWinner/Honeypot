@@ -9,7 +9,7 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-Mở cổng 4178, hoặc sửa Compose để `honeypot-web` nghe cổng 80. Dữ liệu nằm ở volume `pgdata`. Cập nhật: `git pull && docker compose up -d --build`.
+API chỉ nghe ở `127.0.0.1:8091`; mọi truy cập từ ngoài đi qua nginx của `honeypot-web`, nên giới hạn lượt theo IP mới đúng. Mở cổng 4178, hoặc sửa Compose để `honeypot-web` nghe cổng 80. Dữ liệu nằm ở volume `pgdata`. Cập nhật: `git pull && docker compose up -d --build`.
 
 Biến nào Compose thực sự chuyển vào API nằm ở [bien-moi-truong.md](bien-moi-truong.md).
 
@@ -39,7 +39,7 @@ Bật **Luận giải của agent** trong phòng hội thoại để xem JSON c�
 
 ## Railway
 
-Hai service từ `backend/Dockerfile` và `frontend/Dockerfile`, cộng plugin Postgres. Biến giống `.env.example`, và chỉ những biến khai trong Compose mới có mặt nếu bạn copy nguyên khối đó. Service web không cần URL API công khai vì nginx trong image proxy `/api` tới hostname `honeypot-api`. Đặt tên service API là `honeypot-api`, hoặc sửa `frontend/nginx.conf` cho đúng hostname nội bộ rồi build lại.
+Không bật `TRUST_PROXY` nếu API có URL công khai riêng. Hai service từ `backend/Dockerfile` và `frontend/Dockerfile`, cộng plugin Postgres. Biến giống `.env.example`, và chỉ những biến khai trong Compose mới có mặt nếu bạn copy nguyên khối đó. Service web không cần URL API công khai vì nginx trong image proxy `/api` tới hostname `honeypot-api`. Đặt tên service API là `honeypot-api`, hoặc sửa `frontend/nginx.conf` cho đúng hostname nội bộ rồi build lại.
 
 ## Fly
 

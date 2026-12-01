@@ -43,18 +43,22 @@ async def check() -> None:
             id="safety-old-session", script_id=parent_id,
             created_at=utcnow() - timedelta(days=30),
         ))
+        session.add(TrainingSession(id="safety-new-session", script_id=parent_id, created_at=utcnow()))
         session.commit()
     engine.dispose()
 
     settings = Settings(
         _env_file=None, database_url=database_url, llm_provider="mock",
         llm_api_key="", openai_api_key="", gemini_api_key="", admin_token="safety-token",
+        rate_limit_enabled=False,
     )
     app = create_app(settings)
     headers = {"X-Admin-Token": settings.admin_token}
     async with app.router.lifespan_context(app):
         with app.state.Session() as session:
-            assert session.get(TrainingSession, "safety-old-session") is not None
+            # Startup purges training sessions older than 7 days and keeps recent ones.
+            assert session.get(TrainingSession, "safety-old-session") is None
+            assert session.get(TrainingSession, "safety-new-session") is not None
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://safety") as client:
             protected = [

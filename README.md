@@ -124,7 +124,7 @@ flowchart TD
 2. Luật thắng khi nhãn không còn trung tính. Analyst chỉ được gọi lúc nhãn là `neutral`, và không được hạ một cú ngã (`fell`, `leak`). Analyst chạy song song với Sim trong trường hợp đó. Nếu lượt sắp kết thúc thì không gọi model.
 3. Sim viết tối đa hai câu, đúng vai người đang gọi. Câu bị loại nếu mang giọng gia sư (cảnh báo, xin lỗi, nhận là AI) hoặc còn số dài, đường dẫn, ví, ID điều khiển, tên chủ tài khoản.
 4. Lần đầu lỗi thì gọi model dự phòng của vai `sim`. Vẫn không dùng được thì lấy câu mẫu đã lọc sẵn trong kịch bản.
-5. Điểm cuối bài do luật tính. Chín nhóm: công an, ngân hàng và ví, giao hàng, việc làm, đầu tư, QR, deepfake, cài app, khác. Dễ / Vừa / Khó là 10 / 12 / 14 lượt, và 0 / 1 / 2 lần được trấn an tại chỗ. Học lộ cờ đỏ. Thử thách chỉ đếm cờ. Phiên cũ không bị tự xóa khi khởi động hay theo lịch.
+5. Điểm cuối bài do luật tính. Chín nhóm: công an, ngân hàng và ví, giao hàng, việc làm, đầu tư, QR, deepfake, cài app, khác. Dễ / Vừa / Khó là 10 / 12 / 14 lượt, và 0 / 1 / 2 lần được trấn an tại chỗ. Học lộ cờ đỏ. Thử thách chỉ đếm cờ. Phiên quá 7 ngày được tự xóa lúc khởi động và 6 giờ một lần.
 
 ## Mô hình
 
@@ -149,7 +149,9 @@ Agent không được nhận chuyển tiền, nhận đã cài phần mềm, hay
 
 Trong luyện tập, Sim chỉ được viết số và đường dẫn bằng placeholder: `[SỐ_GIẢ]`, `[STK_GIẢ]`, `[NGÂN_HÀNG]`, `[LINK_GIẢ]`, `[VÍ_GIẢ]`, `[ID_GIẢ]`, `[APP_GIẢ]`, `[TÊN_GIẢ]`. Lời người chơi được che bằng `[ĐÃ CHE]` trước khi lưu. Phiên luyện không ghi vào thư viện và không tạo chỉ dấu.
 
-Khi đặt `ADMIN_TOKEN`, API tạo/đọc/nhắn/trích hội thoại, hồ sơ, đồ thị, nơi nhận tiền, demo và kiểm duyệt đều cần header `X-Admin-Token`. Phòng phân tích có màn hình nhập mã và nút khóa lại; CSV cũng dùng header này. Để trống thì cửa demo mở, cần đặt mã trước khi đưa lên mạng. Mã chung chỉ dành cho người vận hành, chưa thay thế đăng nhập và phân quyền từng người dùng.
+Khi đặt `ADMIN_TOKEN`, API tạo/đọc/nhắn/trích hội thoại, hồ sơ, đồ thị, nơi nhận tiền, demo và kiểm duyệt đều cần header `X-Admin-Token`. Phòng phân tích có màn hình nhập mã và nút khóa lại; CSV cũng dùng header này. Để trống thì cửa demo mở, cần đặt mã trước khi đưa lên mạng.
+
+Yêu cầu POST không kèm mã quản trị bị giới hạn theo IP: 10 lượt/phút và 200 lượt/ngày cho các lệnh gọi LLM (kiểm tra tin, chat, trích xuất, luyện tập), 60 lượt/phút cho lệnh khác, cộng trần 3.000 lượt gọi LLM/ngày cho cả hệ thống. Vượt thì trả 429 kèm `Retry-After`. Bộ đếm nằm trong bộ nhớ, khởi động lại là về 0. CORS mặc định tắt vì web và API cùng một origin qua nginx. Mã chung chỉ dành cho người vận hành, chưa thay thế đăng nhập và phân quyền từng người dùng.
 
 API công khai chỉ đọc kịch bản đã công bố và chỉ tra cứu chỉ dấu trong các kịch bản đó. Bản chờ có đường xem riêng trong phòng kiểm duyệt. Postgres trong Compose chỉ bind cổng host tại `127.0.0.1:5433`; mật khẩu mẫu dành cho phát triển cục bộ.
 
@@ -174,7 +176,7 @@ docker-compose.yml
 
 ## Kiểm thử và đánh giá
 
-Kiểm tra các thay đổi về quyền truy cập, bản chưa duyệt, lưu dữ liệu đã che, CSV và giữ lại phiên cũ mà không xóa dữ liệu:
+Kiểm tra các thay đổi về quyền truy cập, bản chưa duyệt, lưu dữ liệu đã che, CSV và việc dọn phiên luyện tập cũ:
 
 ```bash
 cd backend

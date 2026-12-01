@@ -31,9 +31,9 @@ Không hứa rằng chỉ cần `@Honeypot` là bot vào được mọi cuộc t
 
 Đã có: web, agent đóng vai nạn nhân mồi, phân tích hội thoại, hồ sơ, trích kịch bản qua hàng chờ, cảnh báo và luyện tập.
 
-Đợt cập nhật này thêm trang giới thiệu, khóa API vận hành khi có `ADMIN_TOKEN`, tách bản chưa duyệt khỏi API công khai, giới hạn tra cứu công khai ở dữ liệu đã công bố, bổ sung che dữ liệu luyện tập và bảo vệ CSV. Bỏ việc tự xóa phiên luyện tập lúc khởi động và theo lịch; không xóa dữ liệu đang có.
+Đợt cập nhật này thêm trang giới thiệu, khóa API vận hành khi có `ADMIN_TOKEN`, tách bản chưa duyệt khỏi API công khai, giới hạn tra cứu công khai ở dữ liệu đã công bố, bổ sung che dữ liệu luyện tập và bảo vệ CSV. Phiên luyện tập quá 7 ngày được tự xóa lúc khởi động và 6 giờ một lần, để bảng không phình; phiên luyện tập chỉ là bài mô phỏng, không chứa hội thoại gốc của người dùng. Các dữ liệu khác không bị tự xóa. API nhận yêu cầu công khai có giới hạn lượt theo IP và trần lượt gọi LLM mỗi ngày.
 
-Chưa có: kết nối thật các nền tảng, tài khoản người dùng và quyền sở hữu từng hội thoại, giao diện cấp/thu hồi quyền, lựa chọn đóng góp riêng, quy trình ẩn danh hoàn chỉnh trước công bố, giới hạn chi phí theo người dùng, quy trình xử lý yêu cầu dữ liệu. `ADMIN_TOKEN` chung chỉ phù hợp cho người vận hành bản thử, chưa thay thế đăng nhập và phân quyền nhiều người dùng.
+Chưa có: kết nối thật các nền tảng, tài khoản người dùng và quyền sở hữu từng hội thoại, giao diện cấp/thu hồi quyền, lựa chọn đóng góp riêng, quy trình ẩn danh hoàn chỉnh trước công bố, giới hạn chi phí theo tài khoản (hiện mới giới hạn theo IP), quy trình xử lý yêu cầu dữ liệu. `ADMIN_TOKEN` chung chỉ phù hợp cho người vận hành bản thử, chưa thay thế đăng nhập và phân quyền nhiều người dùng.
 
 Riêng connector Telegram thử nghiệm đã ràng buộc cuộc thoại theo ID người gửi, có allowlist và `/accept`/`/stop`. Hội thoại của connector chưa được phép trích xuất sang thư viện; phần tài khoản và phân quyền nhiều người dùng trên web vẫn còn thiếu. Bài kiểm tra giả lập: `cd backend && .venv/bin/python -m scripts.check_telegram`.
 
@@ -44,8 +44,8 @@ Riêng connector Telegram thử nghiệm đã ràng buộc cuộc thoại theo I
 - Có thông báo xử lý dữ liệu và lựa chọn đóng góp độc lập trước khi nhận hội thoại thật.
 - Có bản xem trước đã ẩn danh và người duyệt trước khi phổ biến; không tự xuất bản nguyên hội thoại.
 - Đo khả năng giữ vai, lọt dữ liệu nhạy cảm, cảnh báo sai và chi phí mỗi phiên bằng nhiều cách diễn đạt; không dùng chỉ số mock để khẳng định hiệu quả thực.
-- Việc xóa dữ liệu phải là thao tác riêng được xác nhận đúng phạm vi; bản hiện tại không tự xóa phiên cũ.
+- Việc xóa hội thoại và dữ liệu người dùng phải là thao tác riêng được xác nhận đúng phạm vi. Ngoại lệ duy nhất hiện nay là phiên luyện tập quá 7 ngày.
 
-Kiểm tra hồi quy không xóa dữ liệu: `cd backend && python -m scripts.check_safety`. Script tạo SQLite riêng trong thư mục tạm, dùng mock và giữ lại fixture.
+Kiểm tra hồi quy trên dữ liệu riêng: `cd backend && python -m scripts.check_safety`. Script tạo SQLite riêng trong thư mục tạm, dùng mock và giữ lại fixture.
 
 Kiểm tra giao diện: chạy bản preview riêng, rồi `cd frontend && PRODUCT_BASE=http://127.0.0.1:4180 node e2e/product.mjs`. Script chặn mọi request `/api` để dùng dữ liệu giả, kiểm tra desktop/320/390 px, mở khóa, xem bản chờ và tải CSV; ảnh và hồ sơ thử được giữ trong `/tmp/honeypot-product-*`. Có thể đặt `PRODUCT_BROWSER` nếu Chrome nằm ở đường dẫn khác.
