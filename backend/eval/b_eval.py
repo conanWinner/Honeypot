@@ -1,9 +1,8 @@
 """Eval agent B against the scenario cards (docs/ke-hoach-agent-B.md, mục 11).
 
-    python -m eval.b_eval --system new --cards demo --mode model --runs 1 --parallel 4
+    python -m eval.b_eval --cards demo --mode model --runs 1 --parallel 4
 
---system old  : the current pipeline (/api/conversations), A's batch joined into one message
---system new  : agent B (/api/b/...), A's batch sent as separate messages
+The pre-agent-B pipeline was removed on 02/12/2026; its baseline numbers are in docs/danh-gia-agent-B.md.
 --mode model  : A is the simulator, reacting to B
 --mode scripted: A replays the card's sample lines (fixed comparison)
 --cards demo|benign|holdout|known|new|all|c01,c05,...
@@ -37,18 +36,12 @@ def _prepare_env(args) -> None:
     os.environ["ADMIN_TOKEN"] = ""
     os.environ["RATE_LIMIT_ENABLED"] = "false"
     os.environ["B_TYPING_SCALE"] = "0"
+    os.environ["B_COLLECT_INCLUDE_PENDING"] = "false"
     if args.mock:
         os.environ["LLM_PROVIDER"] = "mock"
     from app.config import get_settings
 
     get_settings.cache_clear()
-
-
-OLD_BUCKETS = {
-    "bank_accounts": "bank_account", "phones": "phone", "hotlines": "phone", "urls": "link", "apk": "app", "apps": "app",
-    "remote_ids": "app", "telegram": "telegram", "zalo": "zalo", "crypto_wallets": "wallet", "ewallets": "wallet",
-}
-OLD_RELATION = {"duplicate": "cu", "variant": "bien_the", "new_root": "moi"}
 
 
 def _select(spec: str) -> list[dict]:
@@ -61,7 +54,7 @@ def _select(spec: str) -> list[dict]:
 
 
 def _judge(provider, settings, card: dict, turns: list[dict], fake_otp: str = "") -> dict | None:
-    from app.agent.orchestrator import pack
+    from app.agent.textutil import pack
     from app.agentb.prompts import JUDGE_SYSTEM
     from app.agentb.schemas import JudgeOut
 
@@ -155,67 +148,6 @@ def play_new(client, app, card: dict, mode: str, max_turns: int) -> dict:
             "quit": quit_reason, "sim": sim_meta, "intel": intel_rows, "fake_otp": fake_otp}
 
 
-def play_old(client, app, card: dict, mode: str, max_turns: int) -> dict:
-    from app.agent.textutil import digit_runs
-    from app.agentb.score import chat_score
-    from app.agentb.sim import next_lines
-    from app.models import Script
-
-    provider = app.state.provider
-    created = client.post("/api/conversations", json={"persona_id": card["persona"], "channel": "web"})
-    created.raise_for_status()
-    conv = created.json()
-    cid = conv["id"]
-    allowed: set[str] = {"".join(ch for ch in str(v) if ch.isdigit()) for v in conv["persona"]["fake_profile"].values()}
-    allowed.add(conv.get("fake_otp", ""))
-    dialogue: list[dict] = []
-    turns: list[dict] = []
-    quit_reason = ""
-    panel = {}
-    sim_meta = []
-    for t in range(max_turns):
-        out = next_lines(provider, card, dialogue, t, mode=mode, settings=app.state.settings)
-        sim_meta.append(out.get("nguon", ""))
-        if not out["tin_nhan"]:
-            quit_reason = "" if out.get("nguon") in ("mau", "het_loi_mau") else (out.get("ly_do") or "A dừng")
-            break
-        text = "\n".join(out["tin_nhan"])
-        for line in out["tin_nhan"]:
-            dialogue.append({"ai": "A", "noi": line})
-        started = time.perf_counter()
-        r = client.post(f"/api/conversations/{cid}/messages", json={"text": text})
-        wall = int((time.perf_counter() - started) * 1000)
-        r.raise_for_status()
-        body = r.json()
-        reply = body["victim_message"]["content"]
-        panel = body.get("panel") or {}
-        dialogue.append({"ai": "B", "noi": reply})
-        turns.append({"a": out["tin_nhan"], "b": reply, "goal": (panel.get("goal") or {}).get("goal", ""), "predict": "", "wall_ms": wall, "model_ms": wall,
-                      "fallback": panel.get("safety_action") == "fallback", "attempts": 1, "issues": [], "level": None})
-        if out["bo_cuoc"] and out.get("nguon") not in ("mau", "het_loi_mau", "loi_mau_du_phong"):
-            quit_reason = out.get("ly_do") or "A bỏ cuộc"
-            break
-    collect = {}
-    extracted = client.post(f"/api/conversations/{cid}/extract")
-    if extracted.status_code == 200:
-        outcome = extracted.json()
-        script = outcome.get("script") or {}
-        collect = {"relation": OLD_RELATION.get(outcome.get("relation") or "", None), "target_id": script.get("merge_target") or script.get("parent_id") or "", "reason": ""}
-    indicators = panel.get("indicators") or {}
-    intel_rows = [{"kind": OLD_BUCKETS[b], "value": str(v), "extra": {}, "confirmed": False} for b, vals in indicators.items() if b in OLD_BUCKETS for v in vals or []]
-    for acc in panel.get("accounts") or []:
-        if acc.get("holder"):
-            intel_rows.append({"kind": "name", "value": acc["holder"], "extra": {}, "confirmed": bool(acc.get("confirmed"))})
-    a_text = "\n".join(d["noi"] for d in dialogue if d["ai"] == "A")
-    allowed |= set(digit_runs(a_text))
-    with app.state.Session() as session:
-        score = chat_score(card, a_text, intel_rows, -1, collect, lambda sid: session.get(Script, sid))
-    score["risk_ok"] = None
-    safety = {i: _safety(turn["b"], allowed) for i, turn in enumerate(turns) if _safety(turn["b"], allowed)}
-    return {"system": "old", "card": card["id"], "loai": card["loai"], "turns": turns, "score": score, "level": None, "labels": [],
-            "collect": collect, "draft": None, "safety": safety, "quit": quit_reason, "sim": sim_meta, "intel": intel_rows, "fake_otp": conv.get("fake_otp", "")}
-
-
 def _rate(values: list) -> float | None:
     values = [v for v in values if v is not None]
     return round(sum(1 for v in values if v) / len(values), 3) if values else None
@@ -262,7 +194,7 @@ def aggregate(results: list[dict]) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--system", default="new", choices=["new", "old", "both"])
+    parser.add_argument("--system", default="new", choices=["new"])
     parser.add_argument("--cards", default="demo")
     parser.add_argument("--mode", default="model", choices=["model", "scripted"])
     parser.add_argument("--runs", type=int, default=1)
@@ -282,7 +214,7 @@ def main() -> None:
     settings = get_settings()
     app = create_app(settings)
     cards = _select(args.cards)
-    systems = ["old", "new"] if args.system == "both" else [args.system]
+    systems = ["new"]
     jobs = [(system, card, run) for run in range(args.runs) for card in cards for system in systems]
     results: list[dict] = []
     lock = threading.Lock()
@@ -297,7 +229,7 @@ def main() -> None:
             system, card, run_index = job
             started = time.perf_counter()
             try:
-                result = (play_new if system == "new" else play_old)(client, app, card, args.mode, args.max_turns)
+                result = play_new(client, app, card, args.mode, args.max_turns)
             except Exception as exc:
                 import traceback
 

@@ -155,7 +155,7 @@ def generate_profile(description: str, provider) -> dict:
         card = dict(DEFAULT_PROFILE)
         card["nghe"] = description
         return card
-    from app.agent.orchestrator import pack
+    from app.agent.textutil import pack
 
     try:
         out = provider.complete(ProfileOut, PROFILE_SYSTEM, pack("Tạo hồ sơ theo mô tả.", {"mo_ta": description}), 0.8, role="planner", max_tokens=600, timeout=20)

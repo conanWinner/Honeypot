@@ -21,7 +21,8 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-select { max-width: 100%; min-width: 0; }
+select, input { max-width: 100%; min-width: 0; }
+.panel, .msg, .tag { overflow-wrap: anywhere; }
 @media (max-width: 600px) { .bar select, .bar input { flex: 1 1 100%; } header .sub { display: block; } main { padding: 12px 16px; } .bar { padding: 12px 16px; } }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 header { padding: 14px 20px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -72,7 +73,7 @@ pre { white-space: pre-wrap; font-size: 12px; background: var(--bg); padding: 8p
   <select id="card"></select>
   <label for="persona">Vai B</label>
   <select id="persona"></select>
-  <input id="desc" placeholder="hoặc mô tả vai: sinh viên cần việc làm thêm" size="28">
+  <input id="desc" placeholder="hoặc mô tả vai: sinh viên cần việc làm thêm">
   <button class="primary" id="startAuto">Xem tự động</button>
   <button id="startManual">Tự chat</button>
   <button id="pause" disabled>Tạm dừng</button>
@@ -111,6 +112,8 @@ let token = "";
 try { const u = new URL(location.href); const m = u.searchParams.get("ma"); if (m) { localStorage.setItem("gianan-admin", m); u.searchParams.delete("ma"); history.replaceState(null, "", u.pathname + u.search); } token = localStorage.getItem("gianan-admin") || ""; } catch (e) {}
 const $ = (id) => document.getElementById(id);
 let chat = null, cards = [], auto = false, paused = false, simBusy = false, timer = null, ended = false;
+// Bumped on every new chat: a late response for an older chat must not overwrite the current one.
+let gen = 0;
 
 async function api(path, opts = {}) {
   const headers = { "Content-Type": "application/json" };
@@ -142,12 +145,17 @@ async function init() {
 }
 
 async function start(isAuto) {
-  showErr(); stopTimer(); ended = false;
+  showErr(); stopTimer(); ended = false; gen++; simBusy = false;
+  const mine = gen;
+  chat = null; $("text").disabled = true; $("send").disabled = true;
   const card = $("card").value;
   if (isAuto && !card) { showErr(new Error("Chế độ xem tự động cần chọn một kịch bản.")); return; }
   try {
-    chat = await api("/api/b/chats", { method: "POST", body: JSON.stringify({ demo_card_id: card, persona_id: $("persona").value, persona_desc: $("desc").value }) });
+    const created = await api("/api/b/chats", { method: "POST", body: JSON.stringify({ demo_card_id: card, persona_id: $("persona").value, persona_desc: $("desc").value }) });
+    if (mine !== gen) return;
+    chat = created;
   } catch (e) { showErr(e); return; }
+  $("text").disabled = false; $("send").disabled = false;
   auto = isAuto; paused = false;
   $("compose").hidden = isAuto; $("pause").disabled = !isAuto; $("takeover").disabled = !isAuto; $("stop").disabled = false;
   $("collectBtn").disabled = false; $("scoreBtn").disabled = !card; $("pause").textContent = "Tạm dừng";
@@ -163,15 +171,19 @@ function stopTimer() { if (timer) clearTimeout(timer); timer = null; }
 async function loop() {
   stopTimer();
   if (!chat) return;
+  const mine = gen, id = chat.id;
   try {
-    chat = await api(`/api/b/chats/${chat.id}`);
+    const fresh = await api(`/api/b/chats/${id}`);
+    if (mine !== gen) return;
+    chat = fresh;
     render(chat);
     if (auto && !paused && !ended && !simBusy && !chat.busy && chat.waiting === 0 && chat.status === "active") {
       const last = chat.messages[chat.messages.length - 1];
       if (!last || last.role === "B") {
         simBusy = true;
-        const r = await api(`/api/b/chats/${chat.id}/sim`, { method: "POST", body: JSON.stringify({ mode: "model" }) });
+        const r = await api(`/api/b/chats/${id}/sim`, { method: "POST", body: JSON.stringify({ mode: "model" }) });
         simBusy = false;
+        if (mine !== gen) return;
         if (r.sim.bo_cuoc) { ended = true; addNote(r.sim.tin_nhan.length ? "A bỏ cuộc sau tin này." : "A đã dừng."); }
         chat = r.chat; render(chat);
       }
@@ -180,7 +192,7 @@ async function loop() {
     simBusy = false; showErr(e);
     if (e.status === 429) { timer = setTimeout(() => { showErr(); loop(); }, Math.max(5, e.retryAfter || 10) * 1000); return; }
   }
-  timer = setTimeout(loop, 1000);
+  if (mine === gen) timer = setTimeout(loop, 1000);
 }
 
 function addNote(t) { const p = document.createElement("p"); p.className = "muted"; p.textContent = t; $("log").appendChild(p); }
@@ -215,7 +227,8 @@ function render(c) {
 async function send() {
   const text = $("text").value.trim(); if (!text || !chat) return;
   $("text").value = "";
-  try { chat = await api(`/api/b/chats/${chat.id}/messages`, { method: "POST", body: JSON.stringify({ text }) }); render(chat); } catch (e) { showErr(e); }
+  const mine = gen;
+  try { const r = await api(`/api/b/chats/${chat.id}/messages`, { method: "POST", body: JSON.stringify({ text }) }); if (mine === gen) { chat = r; render(chat); } } catch (e) { showErr(e); }
 }
 
 $("startAuto").onclick = () => start(true);

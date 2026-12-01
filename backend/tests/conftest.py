@@ -35,17 +35,17 @@ def client(app):
 @pytest.fixture(autouse=True)
 def _clean(app):
     yield
-    from app.models import Conversation, Message, Script, TrainingMessage, TrainingSession, TurnLog
+    from sqlalchemy import delete
+
+    from app.models import Chat, ChatMessage, Intel, IntelVerdict, Script
 
     with app.state.Session() as session:
-        session.query(TrainingMessage).delete()
-        session.query(TrainingSession).delete()
-        session.query(TurnLog).delete()
-        session.query(Message).delete()
-        session.query(Conversation).delete()
-        # Extracted scripts (hs-…) are removed even once published, so one test's
-        # approval cannot change what the next test matches against.
-        session.query(Script).filter((Script.status != "published") | Script.id.like("hs-%")).delete(synchronize_session=False)
+        session.execute(delete(Intel))
+        session.execute(delete(IntelVerdict))
+        session.execute(delete(ChatMessage))
+        session.execute(delete(Chat))
+        # Drafts collected from chats are removed so one test cannot change what the next matches against.
+        session.execute(delete(Script).where(Script.id.like("hs-%")))
         session.commit()
 
 

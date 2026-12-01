@@ -98,6 +98,9 @@ class Settings(BaseSettings):
     b_typing_scale: float = 1.0
     # Collect a new script after A has been quiet this long.
     b_idle_collect_s: float = 600
+    # Compare with pending drafts too, so two chats about one new scam make one row. The eval turns this off
+    # so one run's draft cannot be the "known" script for the next run.
+    b_collect_include_pending: bool = True
     # Model that judges B in the eval. Must differ from B's model.
     model_judge: str = "cx/gpt-5.6-luna"
     # Scammer simulator. Several models refuse to play a scammer; these two do (tested 01/12/2026).

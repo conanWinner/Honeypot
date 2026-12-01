@@ -75,3 +75,10 @@ def cosine(a: list[float] | None, b: list[float] | None) -> float:
     if na == 0 or nb == 0:
         return 0.0
     return dot / ((na ** 0.5) * (nb ** 0.5))
+
+
+def pack(instruction: str, context: dict) -> str:
+    """Instruction plus a JSON context block. The mock provider reads the block back."""
+    import json
+
+    return instruction.strip() + "\n\n<<<CONTEXT>>>\n" + json.dumps(context, ensure_ascii=False) + "\n<<<END>>>"

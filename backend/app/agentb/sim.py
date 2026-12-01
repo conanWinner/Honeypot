@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 
-from app.agent.orchestrator import pack
+from app.agent.textutil import pack
 from app.agentb.prompts import SIM_SYSTEM
 from app.agentb.schemas import SimOut
 from app.llm.base import LLMError

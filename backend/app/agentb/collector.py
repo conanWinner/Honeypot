@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select
 
-from app.agent.orchestrator import pack
+from app.agent.textutil import pack
 from app.agentb import intel as intel_mod
 from app.agentb.prompts import COLLECT_SYSTEM, MASK_SYSTEM
 from app.agentb.schemas import CollectOut, MaskCheck
@@ -84,30 +84,21 @@ def _model_mask_pass(provider, text: str) -> str:
 
 
 def _candidates(session, text: str, provider, exclude: set[str]) -> list[dict]:
-    from app.services.matching import search_scripts
+    from app.agentb.library import search
 
-    found: dict[str, dict] = {}
-    for status in ("published", "pending"):
-        try:
-            ranked = search_scripts(session, text, provider, k=5, status=status)
-        except Exception:
-            log.warning("Không tìm được ứng viên kịch bản.", exc_info=True)
-            ranked = []
-        for item in ranked:
-            script = item["script"]
-            if script.id in exclude:
-                continue
-            if script.id not in found or item["score"] > found[script.id]["score"]:
-                found[script.id] = {"script": script, "score": item["score"]}
-    ranked = sorted(found.values(), key=lambda item: -item["score"])[:5]
+    # Pending drafts are searched too, only so two chats about one new scam do not make two rows.
+    from app.config import get_settings
+
+    approved = (1, 0) if get_settings().b_collect_include_pending else (1,)
+    ranked = search(session, text, provider, k=5, approved=approved, exclude=exclude)
     return [
         {
             "id": item["script"].id,
             "title": item["script"].title,
-            "da_duyet": item["script"].status == "published",
+            "da_duyet": item["script"].approved == 1,
             "parent_id": item["script"].parent_id,
-            "mo_ta": (item["script"].description or item["script"].summary or "")[:500],
-            "mau": (item["script"].script or " / ".join(p for s in (item["script"].steps or []) for p in (s.get("phrases") or [])[:2]))[:500],
+            "mo_ta": (item["script"].description or "")[:500],
+            "mau": (item["script"].script or "")[:500],
             "diem": item["score"],
         }
         for item in ranked
@@ -178,29 +169,14 @@ def collect(session, chat: Chat, provider, reason: str = "") -> dict:
     target = session.get(Script, out.target_id) if out.target_id else None
     parent_id = None
     if out.relation == "bien_the" and target is not None:
-        parent_id = target.parent_id or target.id if target.status == "published" else target.parent_id
+        parent_id = (target.parent_id or target.id) if target.approved == 1 else target.parent_id
     now = datetime.now(timezone.utc)
     script = session.get(Script, chat.draft_script_id) if chat.draft_script_id else None
     if script is None:
         script = Script(
             id=f"hs-{uuid.uuid4().hex[:10]}",
-            parent_id=parent_id,
             title=(out.title or "Kịch bản mới từ hội thoại")[:200],
             category=category,
-            channel=chat.channel[:24],
-            brand="",
-            summary=(out.description or "")[:2000],
-            steps=[],
-            hooks=[],
-            red_flags=[],
-            advice="",
-            indicators={},
-            sources=[{"type": "conversation", "ref": chat.id}],
-            first_seen=now,
-            last_seen=now,
-            occurrence_count=1,
-            status="pending",
-            relation="variant" if parent_id else "new_root",
             approved=0,
             conversation_id=chat.id,
         )
@@ -212,18 +188,14 @@ def collect(session, chat: Chat, provider, reason: str = "") -> dict:
         chat.collect_result = result
         return result
     script.parent_id = parent_id
-    script.relation = "variant" if parent_id else "new_root"
     script.title = (out.title or script.title)[:200]
     script.category = category
-    script.description = out.description or script.description
-    script.summary = (out.description or script.summary)[:2000]
+    script.description = out.description or script.description or ""
     script.script = masked[:6000]
-    script.review_note = out.reason[:1000]
-    script.last_seen = now
-    script.embedding = None
+    script.review_note = (out.reason or "")[:1000]
     session.flush()
     try:
-        from app.services.library import embed_script
+        from app.agentb.library import embed_script
 
         embed_script(session, script.id, provider)
     except Exception:
@@ -256,14 +228,10 @@ def approve(session, script_id: str, provider=None) -> Script | None:
     if script is None:
         return None
     script.approved = 1
-    script.status = "published"
-    script.updated_at = datetime.now(timezone.utc)
     session.flush()
-    if provider is not None:
-        from app.services.library import embed_script
+    from app.agentb.library import embed_script
 
-        script.embedding = None
-        embed_script(session, script.id, provider)
+    embed_script(session, script.id, provider)
     return script
 
 
@@ -272,5 +240,4 @@ def reject(session, script_id: str) -> Script | None:
     if script is None:
         return None
     script.approved = -1
-    script.status = "rejected"
     return script

@@ -325,7 +325,7 @@ def test_new_scam_becomes_pending_and_old_writes_nothing(app, factory, client):
     if result["relation"] == "cu":
         assert drafts == []
     else:
-        assert len(drafts) == 1 and drafts[0].approved == 0 and drafts[0].status == "pending"
+        assert len(drafts) == 1 and drafts[0].approved == 0
         assert "3101234500678" not in drafts[0].script
         # Running again updates the same row.
         client.post(f"/api/b/chats/{chat['id']}/collect")

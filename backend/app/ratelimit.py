@@ -14,11 +14,8 @@ from datetime import datetime, timezone
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-# POST routes that run the agent, the checker, the extractor or the training sim.
-_LLM_ROUTES = re.compile(
-    r"^/api/(check(/handoff)?|conversations(/[^/]+/(messages|extract))?|training/sessions(/[^/]+/(messages|action|hint))?|demo/start"
-    r"|b/chats(/[^/]+/(messages|sim|collect))?|b/personas/generate)/?$"
-)
+# POST routes that call the model: B's turn, the scammer simulator, the collector, card generation.
+_LLM_ROUTES = re.compile(r"^/api/b/(chats(/[^/]+/(messages|sim|collect))?|personas/generate)/?$")
 
 
 class _Window:

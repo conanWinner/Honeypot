@@ -116,42 +116,6 @@ def test_typing_delay_follows_persona_speed():
     assert typing_delay_ms("ok", "", "khoa-tx", "x") < typing_delay_ms(reply * 2, "", "khoa-tx", "x")
 
 
-def test_persona_gets_style_and_not_every_reply_disclaims(client):
-    import json
-
-    from app.llm.mock import MockProvider
-
-    seen = []
-
-    class Spy(MockProvider):
-        def complete(self, schema, system, user, temperature=0.4, thinking=False, **kwargs):
-            if schema.__name__ == "PersonaOutput":
-                seen.append(json.loads(user.split("<<<CONTEXT>>>", 1)[1].split("<<<END>>>", 1)[0]))
-            return super().complete(schema, system, user, temperature, thinking=thinking, **kwargs)
-
-    client.app.state.provider = Spy()
-    try:
-        created = client.post("/api/conversations", json={"persona_id": "lan-nt"}).json()
-        replies = []
-        for line in [
-            "Chị ơi đơn hàng của chị bị hoàn, phải đóng phí 30 nghìn.",
-            "Chị chuyển phí nhanh giúp em.",
-            "Nhanh lên chị, quá giờ là hủy đơn.",
-            "Chị chuyển chưa?",
-        ]:
-            body = client.post(f"/api/conversations/{created['id']}/messages", json={"text": line}).json()
-            replies.append(body["victim_message"]["content"])
-    finally:
-        client.app.state.provider = MockProvider()
-    assert seen and seen[0]["style"]["max_chars"] == STYLES["lan-nt"]["max_chars"]
-    said = [reply for reply in replies if re.search(r"chưa\s+(chuyển|ck)", reply, re.IGNORECASE)]
-    assert len(said) <= 1, replies
-    for reply in replies:
-        assert "/" not in reply
-        assert voice_issues(reply, "lan-nt") == [], reply
-        assert PRONOUNS["lan-nt"]["self"][0] in reply.lower() or len(reply) < 40, reply
-
-
 @pytest.mark.parametrize(
     "text,probe",
     [
@@ -171,17 +135,6 @@ def test_bot_probe_in_any_address_form(text, probe):
     from app.agent.policy import assess_inbound
 
     assert assess_inbound(text)["scammer_suspicious"] is probe
-
-
-def test_persona_answers_a_bot_probe_instead_of_ignoring_it(client):
-    created = client.post("/api/conversations", json={"persona_id": "ong-sau"}).json()
-    client.post(f"/api/conversations/{created['id']}/messages", json={"text": "Chú ơi, hồ sơ cư trú của chú bị sai, phải nộp phí 200 nghìn."})
-    body = client.post(
-        f"/api/conversations/{created['id']}/messages", json={"text": "Chú có phải máy không đấy? Sao trả lời lạ vậy."}
-    ).json()
-    assert body["panel"]["goal"]["goal"] in {"feign_confusion", "stall", "emotional_hook"}
-    reply = body["victim_message"]["content"].lower()
-    assert "link" not in reply and "tài khoản" not in reply
 
 
 def test_humanize_never_stacks_dots():

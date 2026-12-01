@@ -13,7 +13,7 @@ from app.config import Settings, get_settings
 from app.database import init_database, make_engine, make_session_factory
 from app.llm.base import LLMError
 from app.llm.factory import build_provider
-from app.services.library import backfill_embeddings, seed
+from app.agentb.library import backfill_embeddings, seed_scripts
 
 log = logging.getLogger("gianan")
 
@@ -75,33 +75,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.Session = factory
         app.state.provider = build_provider(settings)
         with factory() as session:
-            seed(session)
+            seed_scripts(session)
             from app.agentb.personas import seed_personas
 
             seed_personas(session)
-            from app.agentb.library import fill_new_columns
-
-            fill_new_columns(session)
-            from app.services.training import purge_old_sessions
-
-            purge_old_sessions(session)
             session.commit()
         _backfill(factory, app.state.provider)
         app.state.llm_health = _warm_llm(app.state.provider, background=not app.state.provider.is_mock)
-        stop_purge = threading.Event()
-
-        def _purge_loop() -> None:
-            while not stop_purge.wait(6 * 60 * 60):
-                try:
-                    with factory() as session:
-                        from app.services.training import purge_old_sessions
-
-                        purge_old_sessions(session)
-                        session.commit()
-                except Exception:
-                    log.warning("Không dọn được phiên luyện tập cũ.", exc_info=True)
-
-        threading.Thread(target=_purge_loop, name="training-purge", daemon=True).start()
         from app.agentb.runner import Runner
         from app.api.b_routes import start_background
 
@@ -109,7 +89,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         stop_b = start_background(app)
         yield
         stop_b.set()
-        stop_purge.set()
         engine.dispose()
 
     app = FastAPI(
@@ -132,8 +111,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         app.state.rate_limiter = RateLimiter(settings)
         app.add_middleware(RateLimitMiddleware, limiter=app.state.rate_limiter)
-    from app.api.training import router as training_router
-
     app.include_router(router, prefix="/api")
     from app.api.b_routes import router as b_router
 
@@ -148,7 +125,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/demo", include_in_schema=False)
     def demo_screen():
         return FileResponse(demo_page, media_type="text/html")
-    app.include_router(training_router, prefix="/api")
 
     @app.exception_handler(LLMError)
     async def llm_error(_request, exc: LLMError):

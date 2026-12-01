@@ -49,8 +49,14 @@ services:
       GEMINI_MODEL_FALLBACK: ${GEMINI_MODEL_FALLBACK:-gemini-2.5-flash}
       GEMINI_EMBED_MODEL: ${GEMINI_EMBED_MODEL:-gemini-embedding-001}
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
-      GUARD_SKIP_PLAIN: ${GUARD_SKIP_PLAIN:-true}
-      ANALYST_GRACE: ${ANALYST_GRACE:-1.0}
+      B_MODEL: ${B_MODEL:-}
+      B_TIMEOUT: ${B_TIMEOUT:-20}
+      B_QUIET_S: ${B_QUIET_S:-4}
+      B_GATHER_MAX_S: ${B_GATHER_MAX_S:-12}
+      B_DEADLINE_S: ${B_DEADLINE_S:-40}
+      B_TYPING_SCALE: ${B_TYPING_SCALE:-1}
+      B_SIM_MODEL: ${B_SIM_MODEL:-gemini/gemini-3.5-flash-lite}
+      B_SIM_FALLBACK: ${B_SIM_FALLBACK:-cx/gpt-6-luna}
       TRUST_PROXY: "true"
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       RATE_LLM_PER_MINUTE: ${RATE_LLM_PER_MINUTE:-10}
@@ -77,6 +83,38 @@ services:
     depends_on:
       honeypot-api:
         condition: service_healthy
+
+  # Telegram worker (docs/telegram-pilot.md). Not started by default:
+  #   docker compose --profile telegram up -d
+  honeypot-telegram:
+    image: honeypot-api
+    container_name: honeypot-telegram
+    profiles: ["telegram"]
+    command: ["python", "-m", "scripts.telegram_bot"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://gianan:gianan@honeypot-db:5432/gianan
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://rm7g66d.abc-tunnel.us/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-cx/gpt-6-luna}
+      MODEL_PERSONA: ${MODEL_PERSONA:-cx/gpt-6-luna}
+      MODEL_PERSONA_FALLBACK: ${MODEL_PERSONA_FALLBACK:-cx/gpt-5.6-luna}
+      MODEL_GUARD: ${MODEL_GUARD:-cx/gpt-5.6-luna}
+      MODEL_EXTRACT: ${MODEL_EXTRACT:-cx/gpt-5.6-luna}
+      MODEL_LAST_RESORT: ${MODEL_LAST_RESORT:-gemini/gemini-3.5-flash-lite}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+      B_MODEL: ${B_MODEL:-}
+      B_QUIET_S: ${B_QUIET_S:-4}
+      B_GATHER_MAX_S: ${B_GATHER_MAX_S:-12}
+      B_DEADLINE_S: ${B_DEADLINE_S:-40}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_ALLOWED_USER_IDS: ${TELEGRAM_ALLOWED_USER_IDS:-}
+      TELEGRAM_BUSINESS_ENABLED: ${TELEGRAM_BUSINESS_ENABLED:-false}
+    depends_on:
+      honeypot-api:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   pgdata:

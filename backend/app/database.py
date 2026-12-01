@@ -1,10 +1,14 @@
 """Engine setup. Postgres gets the pgvector column; SQLite is for tests only."""
 
 import logging
+import warnings
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from sqlalchemy.pool import StaticPool
+
+# pgvector has no SQLAlchemy type here; reflection warns about it on every start.
+warnings.filterwarnings("ignore", message="Did not recognize type 'vector'")
 
 log = logging.getLogger("gianan.db")
 
@@ -56,17 +60,19 @@ def init_database(engine) -> None:
         with engine.begin() as conn:
             conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
     Base.metadata.create_all(engine)
-    _ensure_column(engine, "scripts", "indicators", "JSON")
-    _ensure_column(engine, "scripts", "relation", "VARCHAR(16) DEFAULT ''")
-    _ensure_column(engine, "scripts", "merge_target", "VARCHAR(64)")
     _ensure_column(engine, "scripts", "script", "TEXT DEFAULT ''")
     _ensure_column(engine, "scripts", "description", "TEXT DEFAULT ''")
     _ensure_column(engine, "scripts", "approved", "INTEGER DEFAULT 1")
     _ensure_column(engine, "scripts", "conversation_id", "VARCHAR(32)")
     _ensure_column(engine, "scripts", "review_note", "TEXT DEFAULT ''")
+    _ensure_column(engine, "scripts", "created_at", "TIMESTAMP")
+    _ensure_column(engine, "scripts", "updated_at", "TIMESTAMP")
     _ensure_column(engine, "telegram_inboxes", "b_chat_id", "VARCHAR(32)")
     _ensure_column(engine, "telegram_inboxes", "contribute", "BOOLEAN DEFAULT FALSE")
     _ensure_column(engine, "telegram_business_chats", "b_chat_id", "VARCHAR(32)")
+    from app.agentb.migrate import migrate
+
+    migrate(engine)
     if engine.dialect.name != "postgresql":
         return
     with engine.begin() as conn:

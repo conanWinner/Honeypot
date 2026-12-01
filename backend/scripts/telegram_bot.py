@@ -22,7 +22,7 @@ from app.config import get_settings
 from app.database import init_database, make_engine, make_session_factory
 from app.llm.factory import build_provider
 from app.models import Chat, ChatMessage, TelegramBusinessChat, TelegramBusinessReceipt, TelegramDelivery, TelegramInbox, utcnow
-from app.services.library import seed
+from app.agentb.library import seed_scripts
 
 log = logging.getLogger("gianan.telegram")
 CONSENT = (
@@ -333,11 +333,8 @@ def main() -> None:
     factory = make_session_factory(engine)
     provider = build_provider(settings)
     with factory() as session:
-        seed(session)
+        seed_scripts(session)
         seed_personas(session)
-        from app.agentb.library import fill_new_columns
-
-        fill_new_columns(session)
         session.commit()
     # Telegram owns the pending queue; update IDs can restart lower after a week.
     offset = 0

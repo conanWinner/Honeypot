@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 
-from app.agent.orchestrator import pack
+from app.agent.textutil import pack
 from app.agent.policy import inspect_outbound, needs_guard, reply_novelty
 from app.agent.textutil import digit_runs, fold
 from app.agentb import intel as intel_mod
@@ -101,29 +101,24 @@ def all_a_text(session, chat_id: str) -> str:
 
 
 def _hints(session, text: str, provider) -> list[dict]:
-    from app.services.matching import search_scripts
+    from app.agentb.library import search
 
     try:
-        ranked = search_scripts(session, text, provider, k=3, status="published")
+        ranked = search(session, text, provider, k=3, approved=(1,))
     except Exception:
         log.warning("Không tìm được kịch bản gợi ý.", exc_info=True)
         return []
-    hints = []
-    for item in ranked:
-        script: Script = item["script"]
-        if item["score"] < 0.2:
-            continue
-        sample = script.script or " / ".join(p for step in (script.steps or []) for p in (step.get("phrases") or [])[:2])
-        hints.append(
-            {
-                "id": script.id,
-                "title": script.title,
-                "mo_ta": (script.description or script.summary or "")[:400],
-                "mau": sample[:400],
-                "diem": item["score"],
-            }
-        )
-    return hints
+    return [
+        {
+            "id": item["script"].id,
+            "title": item["script"].title,
+            "mo_ta": (item["script"].description or "")[:400],
+            "mau": (item["script"].script or "")[:400],
+            "diem": item["score"],
+        }
+        for item in ranked
+        if item["score"] >= 0.2
+    ]
 
 
 def _clock() -> str:

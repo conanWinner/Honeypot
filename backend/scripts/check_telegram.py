@@ -12,7 +12,7 @@ from app.llm.mock import MockProvider
 from app.agentb.collector import maybe_collect, should_collect
 from app.agentb.personas import seed_personas
 from app.models import Chat, ChatMessage, Script, TelegramBusinessChat, TelegramDelivery, TelegramInbox
-from app.services.library import seed
+from app.agentb.library import seed_scripts
 from scripts.telegram_bot import business_runner, handle_business, handle_update, send_pending
 
 
@@ -37,7 +37,7 @@ def check() -> None:
             return row
 
     with factory() as session:
-        seed(session)
+        seed_scripts(session)
         seed_personas(session)
         for payload in [update(0, "ignored", 303), update(1, "ignored", chat_type="group"), {"update_id": 2, "message": {"chat": []}}, {"update_id": -1, "message": {}}, {"update_id": 2**64, "message": {}}]:
             assert handle_update(session, provider, settings, payload, allowed) is None

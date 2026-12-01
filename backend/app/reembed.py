@@ -9,7 +9,7 @@ import sys
 from app.config import get_settings
 from app.database import init_database, make_engine, make_session_factory
 from app.llm.factory import build_provider
-from app.services.library import backfill_embeddings, embedding_marker
+from app.agentb.library import backfill_embeddings, embedding_marker
 
 
 def main(argv: list[str]) -> int:

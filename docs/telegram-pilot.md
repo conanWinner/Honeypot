@@ -1,55 +1,66 @@
-# Bot Telegram nhận tin chuyển tiếp — bản thử riêng
+# Bot Telegram cho agent B
 
-Connector đã có mã và kiểm thử bằng Bot API giả lập. Chưa kết nối thật khi chưa có token và danh sách người dùng được phép. Không dùng Telethon, không đăng nhập tài khoản cá nhân, không đọc hộp thư, không nhắn cho người gửi gốc.
+Bot dùng Bot API (polling), không đăng nhập tài khoản cá nhân, không đọc hộp thư. Chỉ người có ID trong danh sách cho phép mới dùng được. Đã kiểm bằng Telegram giả lập (`scripts/check_telegram.py`); **chưa thử với tài khoản Telegram thật**.
 
-## Luồng dùng
+## Hai chế độ
 
-1. Người trong allowlist nhắn `/start` cho bot trong chat riêng.
-2. Bot giải thích việc lưu tin được chọn, gửi sang nhà cung cấp AI và quyền xem của người vận hành. `/accept` mới bật xử lý. Tin văn bản trước bước này không được lưu vào hội thoại hoặc đưa vào mô hình; bot chỉ ghi mã update, ID chat và thông báo cần gửi.
-3. Người dùng chuyển tiếp hoặc dán tin nghi vấn. Bot gọi cùng agent đang dùng trên web, giữ mạch theo từng người dùng, rồi trả **câu gợi ý để người dùng duyệt** trong chat riêng. Bot không gửi câu đó cho đối phương.
-4. `/new` mở mạch mới từ tin tiếp theo; giữ cuộc thoại cũ. `/stop` ngừng xử lý tin mới, giữ lịch sử. `/accept` sau khi dừng sẽ mở một mạch mới.
-5. Kênh này chưa mở đóng góp hay công bố dữ liệu. Máy chủ chặn trích xuất kịch bản từ hội thoại có nguồn `telegram_bot`, kể cả qua API quản trị. Cần hoàn thiện đồng ý đóng góp riêng và ẩn danh trước khi mở.
+| Chế độ | Cách dùng | Ai nói chuyện với kẻ lừa (A) |
+|---|---|---|
+| **Business** (honeypot thật) | Người dùng có Telegram Premium kết nối bot vào một chat qua Chat Automation, gõ `/honeypot_on` trong chat đó | **B trả lời thay người dùng** trong chat đó |
+| **Chuyển tiếp** | Người dùng chuyển tiếp hoặc dán tin nghi vấn vào chat riêng với bot | Người dùng; bot chỉ trả **câu gợi ý** để người dùng tự quyết định gửi |
 
-Chỉ hỗ trợ văn bản tối đa 4.000 ký tự. Ảnh, file, ghi âm, nhóm, người ngoài allowlist và các sự kiện chỉnh sửa tin chưa được xử lý. Bot không thể nhận tin trong mọi chat cá nhân chỉ bằng một lần gắn thẻ.
+### Business
+
+1. Người dùng nhắn `/start` rồi `/accept` cho bot trong chat riêng.
+2. Trong Telegram, mở Chat Automation, kết nối bot, chọn đúng chat cần giao, cấp quyền trả lời.
+3. Trong chat đó gõ `/honeypot_on` (A nhìn thấy lệnh này). Từ tin kế tiếp của A, B gom các tin A nhắn liền nhau, trả lời một lần theo nhịp gõ của người thật.
+4. Ngay trước mỗi lần gửi, bot kiểm lại: chat còn bật, người dùng chưa `/stop`, kết nối Business còn quyền trả lời. Một điều kiện không còn thì bỏ câu đã soạn, không lưu gì.
+5. Sau 5 tin của A mà mức nguy cơ vẫn là 0 (không thấy dấu hiệu lừa đảo), B dừng, trả chat lại và nhắn cho người dùng.
+6. `/honeypot_off` trong chat đó để dừng chat đó; `/stop` trong chat riêng với bot để dừng tất cả.
+
+### Chuyển tiếp
+
+Gửi tin nghi vấn vào chat riêng với bot. Bot trả lời ngay một câu gợi ý (không gom tin). `/new` mở mạch mới, `/stop` dừng, `/accept` sau khi dừng mở mạch mới.
+
+## Dữ liệu
+
+- Hội thoại Telegram mặc định `private`: chỉ dùng để B trả lời trong chính chat đó. Người vận hành có `ADMIN_TOKEN` xem được qua API để vận hành.
+- `/donggop`: người dùng cho phép lời của kẻ lừa trong các chat của mình (đã che số, link, tên) trở thành kịch bản **chờ người duyệt** trong thư viện. `/donggop_tat` để tắt. Đây là bước riêng, tách khỏi `/accept`.
+- Mã OTP có nhãn trong tin bị che trước khi lưu.
+- Chỉ văn bản tối đa 4.000 ký tự. Ảnh, file, ghi âm, nhóm, tin bị sửa chưa xử lý.
 
 ## Cấu hình và chạy
 
-Tạo bot riêng bằng BotFather. Không gửi token vào hội thoại hỗ trợ. Điền trong `.env` ở thư mục gốc:
+Tạo bot bằng BotFather; với chế độ Business, bật Business Mode cho bot. Không gửi token vào chat hỗ trợ. Điền `.env`:
 
 ```dotenv
 TELEGRAM_BOT_TOKEN=
-TELEGRAM_ALLOWED_USER_IDS=
+TELEGRAM_ALLOWED_USER_IDS=123456789,987654321
+TELEGRAM_BUSINESS_ENABLED=true
+ADMIN_TOKEN=...
 ```
 
-`TELEGRAM_ALLOWED_USER_IDS` là ID số của những tài khoản thử đã được chủ bot xác nhận, phân cách bằng dấu phẩy. Không điền username. Danh sách trống thì worker từ chối chạy; không tự mở cho mọi người.
-
-Chạy từ thư mục gốc repo, dùng cùng `DATABASE_URL` và cấu hình model với API:
+`TELEGRAM_ALLOWED_USER_IDS` là ID số, phân cách bằng dấu phẩy. Danh sách trống thì worker từ chối chạy. Chế độ Business cần `ADMIN_TOKEN`.
 
 ```bash
-PYTHONPATH=backend backend/.venv/bin/python -m scripts.telegram_bot
+docker compose --profile telegram up -d          # cùng database và cấu hình model với API
+docker compose logs -f honeypot-telegram
 ```
 
-Chỉ chạy **một worker cho một bot**. Worker dùng polling, không cần URL webhook công khai. Nếu bot đang có webhook, worker dừng và không tự thay đổi/xóa webhook; dùng bot riêng hoặc tự quyết định chuyển cấu hình sau khi kiểm tra hệ thống hiện có.
+Chỉ chạy **một** worker cho một bot. Bot đang có webhook thì worker dừng, không tự đổi webhook.
 
-Bot chỉ hoạt động khi lệnh worker đang chạy. `Ctrl+C` dừng worker, giữ dữ liệu. Nếu chưa có khóa mô hình, phản hồi ghi rõ đang mô phỏng.
+Gom tin chỉnh bằng `B_QUIET_S` (mặc định 4 giây im lặng), `B_GATHER_MAX_S` (12) và `B_DEADLINE_S` (40, quá hạn thì gửi câu giữ chỗ ngắn).
 
-## Kiểm chứng và giới hạn
+## Kiểm thử
 
 ```bash
-cd backend
-.venv/bin/python -m scripts.check_telegram
+cd backend && python -m scripts.check_telegram
 ```
 
-Bài kiểm tra dùng SQLite riêng và `httpx.MockTransport`, không liên lạc Telegram, không xóa fixture. Kiểm tra quyền chat, đồng ý, tách người dùng, chống lặp update sau khi mở lại DB, dừng/tiếp tục, chặn công bố và giữ phản hồi khi mạng lỗi.
+Không gọi mạng. Kiểm danh sách cho phép, chỉ chat riêng, không lưu tin trước khi đồng ý hay sau khi dừng, tách người dùng, chống xử lý lặp, dừng và mở lại, chặn đóng góp khi chưa `/donggop`, bật và tắt `/donggop`, gửi lại khi mạng lỗi mà không lộ token, và chế độ Business: gom hai tin thành một lượt, không gửi khi mất quyền, `/honeypot_off`, trả lại chat không lừa đảo.
 
-Worker ghi phản hồi chờ vào DB trước khi gửi. Mạng lỗi thì thử lại; việc gọi model không lặp lại cho cùng update đã ghi nhận. Telegram không có khóa idempotency cho `sendMessage`: nếu Telegram đã nhận nhưng phản hồi HTTP bị mất, lần thử lại có thể gửi trùng câu gợi ý. Phản hồi chỉ gửi tới chat riêng của chính người dùng; không tự liên lạc người bị nghi vấn.
+## Việc còn lại
 
-Đây là bản thử một worker, chưa có hàng đợi theo người dùng hay giới hạn chi phí đủ cho bot công khai. Chưa đo độ trễ hoặc độ ổn định trên Telegram thật. Quyền sở hữu được ràng buộc bằng ID người gửi từ Bot API và allowlist; phần web vẫn chỉ có mã quản trị chung.
-
-## Trả lời thay qua Telegram Business
-
-Tính năng này mặc định tắt. Để thử bằng hai tài khoản do bạn kiểm soát, bật Business Mode cho bot trong BotFather, đặt `TELEGRAM_BUSINESS_ENABLED=true`, cấu hình `ADMIN_TOKEN`, thêm ID của B vào allowlist rồi chạy **một** worker. Trong Telegram của B, mở Chat Automation, kết nối bot, chọn đúng chat thử với A và cấp quyền trả lời.
-
-B gửi `/help` rồi `/accept` trong chat riêng với bot. Trong chat với A, B gửi `/honeypot_on`. A nhìn thấy lệnh này. Từ tin văn bản tiếp theo của A, H lưu lượt hội thoại riêng và gửi câu trả lời qua kết nối Business của B. Nội dung được gửi tới nhà cung cấp mô hình đã cấu hình. Gửi `/honeypot_off` để dừng tại chat đó; gửi `/stop` riêng cho bot để tắt mọi chat của B. Worker xử lý theo thứ tự sự kiện; một lượt đang gửi có thể hoàn tất trước khi lệnh dừng được nhận. Khi mất xác nhận gửi, worker bỏ qua việc gửi lại cùng lượt để tránh nhắn hai lần.
-
-Luồng chuyển tiếp nhận gợi ý vẫn hoạt động độc lập. Không dùng hội thoại Business để xuất bản. Kiểm chứng hiện tại dùng sự kiện và API giả lập; cần kiểm tra bằng hai tài khoản thật trước khi mở rộng.
+- Thử bằng hai tài khoản Telegram thật, đo độ trễ và chỉnh các ngưỡng gom tin.
+- Telegram không có khóa chống gửi trùng cho `sendMessage`: nếu Telegram đã nhận mà phản hồi HTTP bị mất, lần thử lại có thể gửi trùng (chế độ chuyển tiếp).
+- Zalo chưa có cách chính thức để bot đọc và trả lời chat cá nhân.
