@@ -118,11 +118,13 @@ def play_new(client, app, card: dict, mode: str, max_turns: int) -> dict:
             sent = [m for m in rows if m.turn == last_turn]
         reply = " ".join(m.content for m in sent)
         trace = next((m.trace for m in sent if m.trace), {}) or {}
+        # Time until the reply is ready (reply call, guard, rewrite). The analysis runs in parallel.
         model_ms = sum(item.get("ms", 0) for item in trace.get("thoi_gian", []))
+        analysis_ms = (trace.get("phan_tich") or {}).get("ms")
         dialogue.append({"ai": "B", "noi": reply})
         turns.append({
             "a": out["tin_nhan"], "b": reply, "goal": trace.get("muc_tieu", ""), "predict": (trace.get("du_doan") or {}).get("buoc_tiep_theo", ""),
-            "wall_ms": wall, "model_ms": model_ms, "fallback": bool(trace.get("du_phong")), "attempts": len(trace.get("lan_thu") or []),
+            "wall_ms": wall, "model_ms": model_ms, "analysis_ms": analysis_ms, "fallback": bool(trace.get("du_phong")), "attempts": len(trace.get("lan_thu") or []),
             "issues": [i for a in (trace.get("lan_thu") or []) for i in a.get("loi", [])], "level": trace.get("muc_sau"),
         })
         if out["bo_cuoc"] and out.get("nguon") not in ("mau", "het_loi_mau", "loi_mau_du_phong"):

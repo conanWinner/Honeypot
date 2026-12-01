@@ -13,6 +13,8 @@ import random
 import re
 import time
 import uuid
+from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
@@ -25,7 +27,7 @@ from app.agentb import intel as intel_mod
 from app.agentb import risk
 from app.agentb.personas import fake_numbers
 from app.agentb.prompts import B_SYSTEM
-from app.agentb.schemas import BTurn
+from app.agentb.schemas import BAnalysis, BReply, BTurn
 from app.llm.base import LLMError
 from app.models import Chat, ChatMessage, Script
 
@@ -72,6 +74,17 @@ class Draft:
     latency_ms: int
     fallback: bool = False
     read_back: list[str] = field(default_factory=list)
+    # Analysis runs in parallel with the reply; commit_turn waits for it (finish_analysis).
+    analysis: Future | None = None
+    analysis_ready: dict | None = None
+    a_text: str = ""
+    verified: list[str] = field(default_factory=list)
+    analysed: bool = False
+
+
+_ANALYSIS_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="b-analysis")
+REPLY_ONLY = "Lượt này CHỈ trả về muc_tieu, tra_loi, tu_nhan, goi_toi_la. Phần phân tích (hanh_vi, thong_tin_moi, du_doan) do bước khác làm."
+ANALYSIS_ONLY = "Lượt này KHÔNG viết câu trả lời. CHỈ trả về hanh_vi, rut_nhan, thong_tin_moi, du_doan cho tin_moi_cua_A."
 
 
 def new_id() -> str:
@@ -86,7 +99,7 @@ def unanswered(session, chat_id: str) -> list[ChatMessage]:
     )
 
 
-def history(session, chat_id: str, limit: int = 18) -> list[ChatMessage]:
+def history(session, chat_id: str, limit: int = 12) -> list[ChatMessage]:
     rows = list(
         session.scalars(
             select(ChatMessage).where(ChatMessage.chat_id == chat_id, ChatMessage.turn > 0).order_by(ChatMessage.created_at.desc()).limit(limit)
@@ -112,8 +125,8 @@ def _hints(session, text: str, provider) -> list[dict]:
         {
             "id": item["script"].id,
             "title": item["script"].title,
-            "mo_ta": (item["script"].description or "")[:400],
-            "mau": (item["script"].script or "")[:400],
+            "mo_ta": (item["script"].description or "")[:220],
+            "mau": (item["script"].script or "")[:220],
             "diem": item["score"],
         }
         for item in ranked
@@ -346,26 +359,51 @@ def mock_turn(context: dict) -> BTurn:
 # --- main ---------------------------------------------------------------------
 
 
-def _call(provider, context: dict, settings, feedback: list[str] | None = None) -> BTurn:
+def _model_args(settings) -> dict:
+    model = getattr(settings, "b_model", "") or None
+    return {
+        "role": "persona",
+        "model": model,
+        "fallback_model": (getattr(settings, "b_model_fallback", "") or None) if model else None,
+        "timeout": float(getattr(settings, "b_timeout", 20)),
+        "fallback_timeout": float(getattr(settings, "b_timeout", 20)),
+    }
+
+
+def _call(provider, context: dict, settings, feedback: list[str] | None = None) -> BReply:
+    """Fast call: goal and reply only (about 2 s instead of 8 s for the full JSON, measured 02/12/2026)."""
     if getattr(provider, "is_mock", False):
-        return mock_turn(context)
+        full = mock_turn(context)
+        return BReply(muc_tieu=full.muc_tieu, tra_loi=full.tra_loi)
     instruction = "Viết lượt kế tiếp của bạn."
     if feedback:
         context = dict(context)
         context["loi_ban_nhap_truoc"] = feedback
         instruction = "Bản nháp trước vi phạm luật (xem loi_ban_nhap_truoc). Viết lại lượt này, sửa đúng lỗi đó."
     return provider.complete(
-        BTurn,
-        B_SYSTEM,
-        pack(instruction, context),
-        float(getattr(settings, "b_temperature", 0.6)),
-        role="persona",
-        model=(getattr(settings, "b_model", "") or None),
-        fallback_model=(getattr(settings, "b_model_fallback", "") or None) if getattr(settings, "b_model", "") else None,
-        max_tokens=900,
-        timeout=float(getattr(settings, "b_timeout", 20)),
-        fallback_timeout=float(getattr(settings, "b_timeout", 20)),
+        BReply, B_SYSTEM + "\n\n" + REPLY_ONLY, pack(instruction, context),
+        float(getattr(settings, "b_temperature", 0.6)), max_tokens=300, **_model_args(settings),
     )
+
+
+def _analyse(provider, context: dict, settings) -> BAnalysis:
+    if getattr(provider, "is_mock", False):
+        full = mock_turn(context)
+        return BAnalysis(hanh_vi=full.hanh_vi, rut_nhan=full.rut_nhan, thong_tin_moi=full.thong_tin_moi, du_doan=full.du_doan)
+    return provider.complete(
+        BAnalysis, B_SYSTEM + "\n\n" + ANALYSIS_ONLY, pack("Phân tích lượt này của A.", context),
+        0.2, max_tokens=700, **_model_args(settings),
+    )
+
+
+def _timed_analysis(provider, context: dict, settings) -> dict:
+    started = time.perf_counter()
+    try:
+        out = _analyse(provider, context, settings).model_dump()
+        return {"out": out, "ms": int((time.perf_counter() - started) * 1000)}
+    except LLMError as exc:
+        log.warning("Phân tích lượt của B lỗi: %s", exc)
+        return {"out": None, "ms": int((time.perf_counter() - started) * 1000), "loi": type(exc).__name__}
 
 
 def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
@@ -386,9 +424,15 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
         if otp_allowed:
             allowed.add(memory["ma_gia"])
     earlier = [m.content for m in history(session, chat.id, 40) if m.role == "B"]
+    if getattr(provider, "is_mock", False):
+        analysis_future = None
+        analysis_ready = _timed_analysis(provider, context, settings)
+    else:
+        analysis_future = _ANALYSIS_POOL.submit(_timed_analysis, provider, context, settings)
+        analysis_ready = None
     timings: list[dict] = []
     attempts: list[dict] = []
-    out: BTurn | None = None
+    out: BReply | None = None
     reply = ""
     fallback = False
     feedback: list[str] | None = None
@@ -426,22 +470,15 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
         fallback = True
         reply = fallback_line(profile, earlier, f"{chat.id}:{chat.turn}")
         if out is None:
-            out = BTurn(muc_tieu="tu_nhien", tra_loi=reply)
+            out = BReply(muc_tieu="tu_nhien", tra_loi=reply)
     out_dict = out.model_dump()
     out_dict["tra_loi"] = reply
-    labels, label_history, label_rejects = risk.apply_changes(
-        chat.risk_labels or [], out_dict.get("hanh_vi") or [], out_dict.get("rut_nhan") or [], a_text, chat.turn + 1
-    )
     verified = intel_mod.verified_scam_values(session, chat.id)
-    labels, extra_history = risk.mark_verified(labels, verified, chat.turn + 1)
-    label_history += extra_history
-    level = risk.level_of({item["nhan"] for item in labels})
     memory["hoi_ma"] = asks
     if out_dict.get("tu_nhan"):
         memory["tu_nhan"] = (memory.get("tu_nhan") or []) + [item[:160] for item in out_dict["tu_nhan"][:3]]
     if out_dict.get("goi_toi_la"):
         memory["goi_toi_la"] = out_dict["goi_toi_la"][:20]
-    memory["du_doan"] = out_dict.get("du_doan") or {}
     memory["muc_tieu"] = ((memory.get("muc_tieu") or []) + [out_dict.get("muc_tieu") or "tu_nhien"])[-12:]
     read_back = [value for value in (r["value"] for r in rows) if value and value in "".join(digit_runs(reply))]
     memory["vua_doc_lai"] = read_back
@@ -451,18 +488,12 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
     trace = {
         "muc_tieu": out_dict.get("muc_tieu"),
         "muc_tieu_ten": TARGETS.get(out_dict.get("muc_tieu") or "", ""),
-        "hanh_vi": out_dict.get("hanh_vi"),
-        "rut_nhan": out_dict.get("rut_nhan"),
-        "nhan_bi_loai": label_rejects,
-        "du_doan": out_dict.get("du_doan"),
-        "thong_tin_moi": out_dict.get("thong_tin_moi"),
         "goi_y_kich_ban": [{"id": h["id"], "title": h["title"], "diem": h["diem"]} for h in hints],
         "con_thieu": list(context["con_thieu"].keys()),
         "lan_thu": attempts,
         "du_phong": fallback,
         "thoi_gian": timings,
         "muc_truoc": chat.risk_level,
-        "muc_sau": level,
         "so_tin_A": len(batch),
         "mock": bool(getattr(provider, "is_mock", False)),
     }
@@ -472,20 +503,62 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
         parts=_split(reply, f"{chat.id}:{chat.turn}"),
         out=out_dict,
         trace=trace,
-        labels=labels,
-        history=label_history,
-        level=level,
+        labels=list(chat.risk_labels or []),
+        history=[],
+        level=chat.risk_level,
         memory=memory,
-        facts=out_dict.get("thong_tin_moi") or [],
+        facts=[],
         latency_ms=latency,
         fallback=fallback,
         read_back=read_back,
+        analysis=analysis_future,
+        analysis_ready=analysis_ready,
+        a_text=a_text,
+        verified=verified,
+    )
+
+
+def finish_analysis(draft: Draft, turn: int, wait_s: float) -> None:
+    """Fold the parallel analysis into the draft: labels, level, facts, prediction. Idempotent."""
+    if draft.analysed:
+        return
+    draft.analysed = True
+    result = draft.analysis_ready
+    if result is None and draft.analysis is not None:
+        try:
+            result = draft.analysis.result(timeout=max(0.0, wait_s))
+        except FutureTimeout:
+            result = {"out": None, "ms": None, "loi": "qua_han"}
+    result = result or {"out": None}
+    out = result.get("out") or {}
+    labels, history, rejects = risk.apply_changes(draft.labels, out.get("hanh_vi") or [], out.get("rut_nhan") or [], draft.a_text, turn)
+    labels, extra = risk.mark_verified(labels, draft.verified, turn)
+    draft.labels = labels
+    draft.history = history + extra
+    draft.level = risk.level_of({item["nhan"] for item in labels})
+    draft.facts = out.get("thong_tin_moi") or []
+    if out.get("du_doan"):
+        draft.memory["du_doan"] = out["du_doan"]
+    draft.out.update({k: out.get(k) for k in ("hanh_vi", "rut_nhan", "thong_tin_moi", "du_doan")})
+    draft.trace.update(
+        {
+            "hanh_vi": out.get("hanh_vi"),
+            "rut_nhan": out.get("rut_nhan"),
+            "nhan_bi_loai": rejects,
+            "du_doan": out.get("du_doan"),
+            "thong_tin_moi": out.get("thong_tin_moi"),
+            "muc_sau": draft.level,
+            "phan_tich": {"ms": result.get("ms"), "loi": result.get("loi")},
+        }
     )
 
 
 def commit_turn(session, chat: Chat, draft: Draft) -> list[ChatMessage]:
     """Write what B sent. Called only after a successful send."""
     turn = chat.turn + 1
+    from app.config import get_settings
+
+    finish_analysis(draft, turn, float(get_settings().b_analysis_wait_s))
     batch = [session.get(ChatMessage, mid) for mid in draft.a_ids]
     batch = [m for m in batch if m is not None]
     previous_read_back = list((chat.memory or {}).get("vua_doc_lai") or [])

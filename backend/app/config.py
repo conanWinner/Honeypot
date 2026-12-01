@@ -90,6 +90,9 @@ class Settings(BaseSettings):
     # routes (trollllm/, ag/, openai/, nvidia/) were out of credits, rate limited or gone; see docs/danh-gia-agent-B.md.
     b_model: str = ""
     b_model_fallback: str = "cx/gpt-6-luna"
+    # The reply is sent once ready; the parallel analysis (labels, facts, prediction) is awaited at most
+    # this long at commit. Usually it finishes during the typing pause.
+    b_analysis_wait_s: float = 15
     b_timeout: float = 20
     # Gather consecutive A messages: wait for this much quiet, at most b_gather_max_s from the first one.
     b_quiet_s: float = 4

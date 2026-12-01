@@ -11,7 +11,7 @@ from app.agentb.chats import create_chat, receive
 from app.agentb.intel import accept_facts, appears_in, summary
 from app.agentb.runner import Runner
 from app.agentb.score import chat_score, secrets_report
-from app.agentb.turn import check_reply, commit_turn, draft_turn
+from app.agentb.turn import check_reply, commit_turn, draft_turn, finish_analysis
 from app.config import Settings
 from app.data.demo_cards import BY_ID, CARDS, DEMO_IDS
 from app.models import Chat, ChatMessage, Intel, IntelVerdict, Script
@@ -89,10 +89,12 @@ def test_seen_elsewhere_is_not_evidence_but_verdict_is(app, factory):
         receive(session, second, "Số tài khoản 0451000328765 Vietcombank")
         session.commit()
         draft = draft_turn(session, second, app.state.provider, app.state.settings)
+        finish_analysis(draft, 1, 5)
         assert "da_xac_minh" not in {item["nhan"] for item in draft.labels}
         session.add(IntelVerdict(id="v1", kind="bank_account", value="0451000328765", verdict="scam"))
         session.commit()
         draft = draft_turn(session, second, app.state.provider, app.state.settings)
+        finish_analysis(draft, 1, 5)
         assert "da_xac_minh" in {item["nhan"] for item in draft.labels} and draft.level == 3
 
 
@@ -404,3 +406,33 @@ def test_chat_apps_and_products_are_not_intel(app, factory):
         assert not any(r["kind"] == "app" for r in rows)
         assert any(r["kind"] in ("phone", "zalo") and r["value"] == "0901234567" for r in rows)
         assert rejected and not kept
+
+
+def test_reply_does_not_wait_for_analysis(app, factory, monkeypatch):
+    import app.agentb.turn as turn_mod
+
+    def slow_analysis(provider, context, settings):
+        time.sleep(1.5)
+        return {"out": {"hanh_vi": [{"nhan": "doi_tien", "bang_chung": "chuyển tiền gấp"}]}, "ms": 1500}
+
+    class Fast:
+        is_mock = False
+        name = "fake"
+        model = "fake"
+
+        def complete(self, schema, *args, **kwargs):
+            return schema(muc_tieu="tai_khoan", tra_loi="Ơ chuyển vào đâu hả cháu?")
+
+    monkeypatch.setattr(turn_mod, "_timed_analysis", slow_analysis)
+    monkeypatch.setattr(turn_mod, "_hints", lambda *a, **k: [])
+    with factory() as session:
+        chat = create_chat(session, app.state.provider)
+        receive(session, chat, "Bà phải chuyển tiền gấp")
+        session.commit()
+        started = time.monotonic()
+        draft = draft_turn(session, chat, Fast(), app.state.settings)
+        assert time.monotonic() - started < 1.0, "reply must not wait for the analysis"
+        assert draft.labels == []
+        commit_turn(session, chat, draft)
+        session.commit()
+        assert [item["nhan"] for item in session.get(Chat, chat.id).risk_labels] == ["doi_tien"]
