@@ -59,6 +59,14 @@ def init_database(engine) -> None:
     _ensure_column(engine, "scripts", "indicators", "JSON")
     _ensure_column(engine, "scripts", "relation", "VARCHAR(16) DEFAULT ''")
     _ensure_column(engine, "scripts", "merge_target", "VARCHAR(64)")
+    _ensure_column(engine, "scripts", "script", "TEXT DEFAULT ''")
+    _ensure_column(engine, "scripts", "description", "TEXT DEFAULT ''")
+    _ensure_column(engine, "scripts", "approved", "INTEGER DEFAULT 1")
+    _ensure_column(engine, "scripts", "conversation_id", "VARCHAR(32)")
+    _ensure_column(engine, "scripts", "review_note", "TEXT DEFAULT ''")
+    _ensure_column(engine, "telegram_inboxes", "b_chat_id", "VARCHAR(32)")
+    _ensure_column(engine, "telegram_inboxes", "contribute", "BOOLEAN DEFAULT FALSE")
+    _ensure_column(engine, "telegram_business_chats", "b_chat_id", "VARCHAR(32)")
     if engine.dialect.name != "postgresql":
         return
     with engine.begin() as conn:

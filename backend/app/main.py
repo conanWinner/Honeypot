@@ -76,6 +76,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.provider = build_provider(settings)
         with factory() as session:
             seed(session)
+            from app.agentb.personas import seed_personas
+
+            seed_personas(session)
             from app.services.training import purge_old_sessions
 
             purge_old_sessions(session)
@@ -96,7 +99,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     log.warning("Không dọn được phiên luyện tập cũ.", exc_info=True)
 
         threading.Thread(target=_purge_loop, name="training-purge", daemon=True).start()
+        from app.agentb.runner import Runner
+        from app.api.b_routes import start_background
+
+        app.state.runner = Runner(factory, app.state.provider, settings)
+        stop_b = start_background(app)
         yield
+        stop_b.set()
         stop_purge.set()
         engine.dispose()
 
@@ -123,6 +132,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from app.api.training import router as training_router
 
     app.include_router(router, prefix="/api")
+    from app.api.b_routes import router as b_router
+
+    app.include_router(b_router, prefix="/api")
+
+    from pathlib import Path
+
+    from fastapi.responses import FileResponse
+
+    demo_page = Path(__file__).resolve().parent / "static" / "demo.html"
+
+    @app.get("/demo", include_in_schema=False)
+    def demo_screen():
+        return FileResponse(demo_page, media_type="text/html")
     app.include_router(training_router, prefix="/api")
 
     @app.exception_handler(LLMError)

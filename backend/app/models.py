@@ -60,6 +60,13 @@ class Script(Base):
     merge_target: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    # Agent B fields (docs/ke-hoach-agent-B.md, mục 3).
+    script: Mapped[str] = mapped_column(Text, default="")
+    description: Mapped[str] = mapped_column(Text, default="")
+    # 0 waiting for review, 1 approved, -1 rejected.
+    approved: Mapped[int] = mapped_column(Integer, default=1, index=True)
+    conversation_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    review_note: Mapped[str] = mapped_column(Text, default="")
 
     parent: Mapped["Script | None"] = relationship(remote_side="Script.id")
 
@@ -102,6 +109,9 @@ class TelegramInbox(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     consent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     conversation_id: Mapped[str | None] = mapped_column(ForeignKey("conversations.id"), nullable=True)
+    b_chat_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # /donggop: the user allows their chats to become library drafts.
+    contribute: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class TelegramBusinessChat(Base):
@@ -113,6 +123,7 @@ class TelegramBusinessChat(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=False)
     last_update: Mapped[int] = mapped_column(BigInteger)
     conversation_id: Mapped[str | None] = mapped_column(ForeignKey("conversations.id"), nullable=True)
+    b_chat_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
 
 class TelegramBusinessReceipt(Base):
@@ -186,4 +197,93 @@ class TurnLog(Base):
     planner: Mapped[dict] = mapped_column(JSON)
     safety: Mapped[dict] = mapped_column(JSON)
     latency_ms: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# --- Agent B -----------------------------------------------------------------
+
+
+class AgentPersona(Base):
+    """A victim profile card. The whole card is JSON so a new trait needs no migration."""
+
+    __tablename__ = "agent_personas"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    profile: Mapped[dict] = mapped_column(JSON)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Chat(Base):
+    """One conversation between a scammer (A) and agent B."""
+
+    __tablename__ = "chats"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    channel: Mapped[str] = mapped_column(String(24), default="web", index=True)
+    external_chat_id: Mapped[str] = mapped_column(String(128), default="", index=True)
+    persona_id: Mapped[str] = mapped_column(String(40))
+    persona_snapshot: Mapped[dict] = mapped_column(JSON)
+    # active | ended | handed_back
+    status: Mapped[str] = mapped_column(String(16), default="active", index=True)
+    risk_level: Mapped[int] = mapped_column(Integer, default=0)
+    risk_labels: Mapped[list] = mapped_column(JSON, default=list)
+    risk_history: Mapped[list] = mapped_column(JSON, default=list)
+    # private: only to answer inside this chat. contribute: may become a library draft.
+    data_use: Mapped[str] = mapped_column(String(16), default="private")
+    memory: Mapped[dict] = mapped_column(JSON, default=dict)
+    matched_script_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    draft_script_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    collect_result: Mapped[dict] = mapped_column(JSON, default=dict)
+    demo_card_id: Mapped[str] = mapped_column(String(64), default="", index=True)
+    turn: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    chat_id: Mapped[str] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"), index=True)
+    # "A" (scammer) or "B" (agent). Only sent replies are stored as B.
+    role: Mapped[str] = mapped_column(String(2))
+    content: Mapped[str] = mapped_column(Text)
+    # A messages start at 0 (not answered yet) and take the turn number B answered them in.
+    turn: Mapped[int] = mapped_column(Integer, default=0, index=True)
+    external_message_id: Mapped[str] = mapped_column(String(128), default="")
+    trace: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Intel(Base):
+    """A fact the scammer gave away. Every row points at the A message it came from."""
+
+    __tablename__ = "intel"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    chat_id: Mapped[str] = mapped_column(ForeignKey("chats.id", ondelete="CASCADE"), index=True)
+    message_id: Mapped[str] = mapped_column(String(32))
+    kind: Mapped[str] = mapped_column(String(24), index=True)
+    value: Mapped[str] = mapped_column(String(300), index=True)
+    extra: Mapped[dict] = mapped_column(JSON, default=dict)
+    # A repeated it or agreed after B read it back. It says B wrote it down right,
+    # not that it belongs to a scammer.
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class IntelVerdict(Base):
+    """An operator's decision on a value. Only this table counts as strong evidence."""
+
+    __tablename__ = "intel_verdicts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(24), index=True)
+    value: Mapped[str] = mapped_column(String(300), index=True)
+    # scam | legit
+    verdict: Mapped[str] = mapped_column(String(8))
+    note: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

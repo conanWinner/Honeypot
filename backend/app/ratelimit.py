@@ -16,7 +16,8 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 # POST routes that run the agent, the checker, the extractor or the training sim.
 _LLM_ROUTES = re.compile(
-    r"^/api/(check(/handoff)?|conversations(/[^/]+/(messages|extract))?|training/sessions(/[^/]+/(messages|action|hint))?|demo/start)/?$"
+    r"^/api/(check(/handoff)?|conversations(/[^/]+/(messages|extract))?|training/sessions(/[^/]+/(messages|action|hint))?|demo/start"
+    r"|b/chats(/[^/]+/(messages|sim|collect))?|b/personas/generate)/?$"
 )
 
 

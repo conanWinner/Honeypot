@@ -13,21 +13,24 @@ from types import SimpleNamespace
 import httpx
 from sqlalchemy import func, select, update as sql_update
 
-from app.agent.state import AgentState
 from app.agent.textutil import mask_labeled_otp
-from app.api.routes import ConversationIn, MessageIn, create_conversation, post_message
+from app.agentb.chats import create_chat, receive
+from app.agentb.personas import seed_personas
+from app.agentb.runner import Runner
+from app.agentb.turn import commit_turn, draft_turn
 from app.config import get_settings
 from app.database import init_database, make_engine, make_session_factory
 from app.llm.factory import build_provider
-from app.models import Conversation, TelegramBusinessChat, TelegramBusinessReceipt, TelegramDelivery, TelegramInbox, utcnow
+from app.models import Chat, ChatMessage, TelegramBusinessChat, TelegramBusinessReceipt, TelegramDelivery, TelegramInbox, utcnow
 from app.services.library import seed
 
 log = logging.getLogger("gianan.telegram")
 CONSENT = (
     "Honeypot hỗ trợ trong chat riêng. Chỉ gửi tin nghi vấn bạn muốn phân tích; không gửi OTP, mật khẩu hay giấy tờ thật.\n\n"
     "Sau /accept, các tin bạn gửi sẽ được lưu riêng và chuyển tới nhà cung cấp mô hình AI đã cấu hình để tạo câu gợi ý. "
-    "Người vận hành có thể xem để hỗ trợ. Nội dung không tự công bố cho cộng đồng. "
-    "Chưa có cơ chế đóng góp hay xóa dữ liệu từ bot.\n\n"
+    "Người vận hành có thể xem để hỗ trợ. Nội dung không tự công bố cho cộng đồng.\n\n"
+    "Đóng góp là bước riêng: /donggop cho phép hệ thống dùng lời của kẻ lừa (đã che số, link, tên) để tạo kịch bản chờ người duyệt "
+    "trong thư viện cảnh báo. Mặc định tắt. Tắt lại: /donggop_tat.\n\n"
     "Đồng ý xử lý dữ liệu: /accept. Xem trạng thái: /status. Dừng nhận tin mới: /stop. /stop không xóa lịch sử đã lưu."
 )
 
@@ -65,6 +68,7 @@ def handle_update(session, provider, settings, update: dict, allowed_ids: set[in
     elif command == "/status":
         consented = bool(inbox and inbox.active)
         reply = "Hỗ trợ tin chuyển tiếp: " + ("đã bật." if consented else "đang tắt. Gửi /accept để bắt đầu.")
+        reply += "\nĐóng góp vào thư viện: " + ("đang bật." if inbox and inbox.contribute else "đang tắt.")
         if settings.telegram_business_enabled and consented:
             count = session.scalar(select(func.count()).select_from(TelegramBusinessChat).where(
                 TelegramBusinessChat.owner_id == user_id, TelegramBusinessChat.active.is_(True)))
@@ -77,6 +81,7 @@ def handle_update(session, provider, settings, update: dict, allowed_ids: set[in
             session.add(inbox)
         elif not inbox.active:
             inbox.active, inbox.consent_at, inbox.conversation_id = True, utcnow(), None
+            inbox.b_chat_id = None
         reply = "Đã đồng ý xử lý tin bạn chọn. Chuyển tiếp hoặc dán tin nghi vấn vào đây. /new mở cuộc thoại mới; /stop dừng hỗ trợ."
     elif command == "/stop":
         if inbox is not None:
@@ -87,9 +92,15 @@ def handle_update(session, provider, settings, update: dict, allowed_ids: set[in
         reply = CONSENT
     elif command == "/new":
         inbox.conversation_id = None
+        inbox.b_chat_id = None
         reply = "Tin tiếp theo sẽ mở cuộc thoại mới. Cuộc thoại cũ vẫn được giữ riêng."
+    elif command in {"/donggop", "/donggop_tat"}:
+        inbox.contribute = command == "/donggop"
+        set_data_use(session, user_id, inbox.contribute)
+        reply = ("Đã bật đóng góp. Lời của kẻ lừa trong các chat của bạn (đã che số, link, tên) có thể thành kịch bản chờ người duyệt. "
+                 "Tắt: /donggop_tat." if inbox.contribute else "Đã tắt đóng góp. Các chat của bạn chỉ dùng để trả lời riêng.")
     elif command:
-        reply = "Lệnh hỗ trợ: /start, /accept, /status, /new, /stop. Chưa mở đóng góp dữ liệu cho cộng đồng qua bot."
+        reply = "Lệnh hỗ trợ: /start, /accept, /status, /new, /donggop, /donggop_tat, /stop."
     elif not text or len(text) > 4000:
         reply = "Bản thử nhận tin văn bản tối đa 4.000 ký tự. Hãy dán đoạn cần hỗ trợ; chưa hỗ trợ ảnh, file hoặc ghi âm."
     else:
@@ -103,17 +114,34 @@ def handle_update(session, provider, settings, update: dict, allowed_ids: set[in
     return delivery
 
 
+def set_data_use(session, user_id: int, contribute: bool) -> None:
+    """Apply /donggop to every B chat this user owns: the forwarding chat and business chats."""
+    use = "contribute" if contribute else "private"
+    ids = [row.b_chat_id for row in session.scalars(select(TelegramBusinessChat).where(TelegramBusinessChat.owner_id == user_id)).all() if row.b_chat_id]
+    inbox = session.get(TelegramInbox, str(user_id))
+    if inbox is not None and inbox.b_chat_id:
+        ids.append(inbox.b_chat_id)
+    if ids:
+        session.execute(sql_update(Chat).where(Chat.id.in_(ids)).values(data_use=use))
+
+
+def ensure_chat(session, provider, holder, external_chat_id: str, contribute: bool) -> Chat:
+    chat = session.get(Chat, holder.b_chat_id) if holder.b_chat_id else None
+    if chat is None:
+        chat = create_chat(session, provider, channel="telegram", external_chat_id=external_chat_id, data_use="contribute" if contribute else "private")
+        holder.b_chat_id = chat.id
+    return chat
+
+
 def agent_reply(session, provider, settings, inbox, text):
-    request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(settings=settings, provider=provider)))
-    if inbox.conversation_id is None:
-        created = create_conversation(ConversationIn(persona_id="ba-nam", channel="telegram"), request, session)
-        inbox.conversation_id = created["id"]
-        conversation = session.get(Conversation, created["id"])
-        state = AgentState.model_validate(conversation.state)
-        state.external_source = "telegram_bot"
-        conversation.state = state.model_dump()
-    result = post_message(inbox.conversation_id, MessageIn(text=mask_labeled_otp(text)), request, session)
-    return result["victim_message"]["content"][:3200]
+    """Forwarding mode: answer at once with a suggestion for the user to review."""
+    chat = ensure_chat(session, provider, inbox, f"fwd:{inbox.chat_id}", bool(inbox.contribute))
+    receive(session, chat, mask_labeled_otp(text))
+    draft = draft_turn(session, chat, provider, settings)
+    if draft is None:
+        return ""
+    sent = commit_turn(session, chat, draft)
+    return " ".join(row.content for row in sent)[:3200]
 
 
 def call_telegram(client, token: str, method: str, payload: dict):
@@ -148,7 +176,7 @@ def send_pending(factory, client, token: str, allowed_ids: set[int]) -> None:
             session.commit()
 
 
-def handle_business(factory, provider, settings, update, allowed, api):
+def handle_business(factory, provider, settings, update, allowed, api, runner=None):
     """Single polling worker. Commit before delivery; never retry an ambiguous send."""
     if not settings.telegram_business_enabled:
         return
@@ -206,6 +234,7 @@ def handle_business(factory, provider, settings, update, allowed, api):
                 session.add(row)
             if not row.active:
                 row.conversation_id = None
+                row.b_chat_id = None
             row.active, row.last_update = True, uid
             session.add(TelegramBusinessReceipt(connection_id=conn, peer_id=peer, message_id=mid))
             return
@@ -213,10 +242,77 @@ def handle_business(factory, provider, settings, update, allowed, api):
             return
         row.last_update = uid
         session.add(TelegramBusinessReceipt(connection_id=conn, peer_id=peer, message_id=mid))
-        reply = agent_reply(session, provider, settings, row, text)
-    if authorized():
-        api("sendMessage", {"business_connection_id": conn, "chat_id": peer, "text": reply,
-                            "link_preview_options": {"is_disabled": True}})
+        chat = ensure_chat(session, provider, row, f"biz:{conn}:{peer}", bool(inbox.contribute))
+        if chat.status != "active":
+            return
+        receive(session, chat, mask_labeled_otp(text), external_message_id=f"{conn}:{peer}:{mid}")
+        chat_id = chat.id
+    # The runner gathers consecutive messages and sends once A stops typing.
+    if runner is not None:
+        runner.notify(chat_id)
+
+
+HAND_BACK_AFTER = 5
+
+
+def call_telegram_fresh(token: str, method: str, payload: dict):
+    """For runner threads: their own client, so the polling client is never shared."""
+    with httpx.Client(timeout=httpx.Timeout(20, connect=10)) as client:
+        return call_telegram(client, token, method, payload)
+
+
+def business_runner(factory, provider, settings, allowed, api) -> Runner:
+    """Runner whose sender replies through the Business connection, after re-checking every permission."""
+    runner = Runner(factory, provider, settings)
+
+    def parts_of(chat: Chat) -> tuple[str, int] | None:
+        match = re.fullmatch(r"biz:(.+):(\d+)", chat.external_chat_id or "")
+        return (match.group(1), int(match.group(2))) if match else None
+
+    def permit(chat: Chat) -> bool:
+        where = parts_of(chat)
+        if where is None:
+            return False
+        conn, peer = where
+        with factory() as session:
+            row = session.get(TelegramBusinessChat, (conn, peer))
+            if row is None or not row.active or row.b_chat_id != chat.id or row.owner_id not in allowed:
+                return False
+            inbox = session.get(TelegramInbox, str(row.owner_id))
+            if inbox is None or not inbox.active:
+                return False
+            owner = row.owner_id
+            # Not a scam after a while: stop and hand the chat back to the user.
+            a_count = session.scalar(select(func.count()).select_from(ChatMessage).where(ChatMessage.chat_id == chat.id, ChatMessage.role == "A")) or 0
+            if a_count >= HAND_BACK_AFTER and chat.risk_level == 0:
+                live = session.get(Chat, chat.id)
+                live.status = "handed_back"
+                row.active = False
+                session.commit()
+                try:
+                    api("sendMessage", {"chat_id": owner, "text": "H đã dừng trả lời thay trong một cuộc chat vì chưa thấy dấu hiệu lừa đảo. Bạn tự trả lời nhé."})
+                except RuntimeError:
+                    log.warning("Không báo được người dùng về việc trả lại chat.")
+                return False
+        try:
+            live = api("getBusinessConnection", {"business_connection_id": conn})
+        except RuntimeError:
+            return False
+        return (live.get("id") == conn and live.get("is_enabled") is True and (live.get("user") or {}).get("id") == owner
+                and (live.get("rights") or {}).get("can_reply") is True)
+
+    def send(chat: Chat, parts: list[str]) -> bool:
+        where = parts_of(chat)
+        if where is None:
+            return False
+        conn, peer = where
+        for part in parts:
+            api("sendMessage", {"business_connection_id": conn, "chat_id": peer, "text": part, "link_preview_options": {"is_disabled": True}})
+        return True
+
+    runner.senders["telegram"] = send
+    runner.permits["telegram"] = permit
+    return runner
 
 
 def main() -> None:
@@ -238,6 +334,7 @@ def main() -> None:
     provider = build_provider(settings)
     with factory() as session:
         seed(session)
+        seed_personas(session)
         session.commit()
     # Telegram owns the pending queue; update IDs can restart lower after a week.
     offset = 0
@@ -255,6 +352,9 @@ def main() -> None:
                 if not settings.admin_token or not call_telegram(client, token, "getMe", {}).get("can_connect_to_business"):
                     raise SystemExit("Cần ADMIN_TOKEN và bật Business Mode trong BotFather.")
                 types.extend(["business_connection", "business_message"])
+            runner = None
+            if settings.telegram_business_enabled:
+                runner = business_runner(factory, provider, settings, allowed_ids, lambda method, data: call_telegram_fresh(token, method, data))
             while True:
                 try:
                     send_pending(factory, client, token, allowed_ids)
@@ -274,7 +374,7 @@ def main() -> None:
                                 session.commit()
                         elif settings.telegram_business_enabled:
                             handle_business(factory, provider, settings, update, allowed_ids,
-                                            lambda method, data: call_telegram(client, token, method, data))
+                                            lambda method, data: call_telegram(client, token, method, data), runner)
                         offset = update["update_id"] + 1
                         last_batch = time.monotonic()
                         send_pending(factory, client, token, allowed_ids)

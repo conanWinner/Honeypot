@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Honeypot B · Demo</title>
+<style>
+:root {
+  --bg: #f6f5f1; --card: #ffffff; --ink: #1d1d1b; --soft: #66645e; --line: #e2dfd6;
+  --a: #f3e3e0; --a-ink: #6b2117; --b: #e3eef7; --b-ink: #123a5c;
+  --accent: #1f5f8b; --warn: #b4580c; --danger: #b3261e; --ok: #2e7d32;
+  --lv0: #8a877f; --lv1: #b08900; --lv2: #d1660a; --lv3: #b3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161614; --card: #201f1d; --ink: #ecebe6; --soft: #a3a097; --line: #34322e;
+    --a: #3a2522; --a-ink: #f2c6bf; --b: #1d2c3a; --b-ink: #bcd9f2;
+    --accent: #6fb1e0; --warn: #f0a050; --danger: #f08a83; --ok: #7bc77f;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { padding: 14px 20px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+header h1 { font-size: 18px; margin: 0 12px 0 0; }
+header .sub { color: var(--soft); font-size: 13px; }
+select, input, button, textarea { font: inherit; color: inherit; }
+select, input, textarea { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; }
+button { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.bar label { font-size: 13px; color: var(--soft); }
+main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; padding: 16px 20px; }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+.panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; min-width: 0; }
+.panel h2 { font-size: 14px; margin: 0 0 10px; color: var(--soft); text-transform: uppercase; letter-spacing: .04em; }
+#log { height: 58vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 4px; }
+.msg { max-width: 82%; padding: 8px 11px; border-radius: 12px; white-space: pre-wrap; word-wrap: break-word; }
+.msg.A { background: var(--a); color: var(--a-ink); align-self: flex-start; border-bottom-left-radius: 3px; }
+.msg.B { background: var(--b); color: var(--b-ink); align-self: flex-end; border-bottom-right-radius: 3px; }
+.who { font-size: 11px; opacity: .7; margin-bottom: 2px; }
+.typing { align-self: flex-end; color: var(--soft); font-size: 13px; font-style: italic; }
+.compose { display: flex; gap: 8px; margin-top: 10px; }
+.compose textarea { flex: 1; resize: vertical; min-height: 44px; }
+.hints { margin-top: 8px; font-size: 13px; color: var(--soft); }
+.hints button { font-size: 12px; padding: 3px 8px; margin: 3px 4px 0 0; text-align: left; }
+.level { display: inline-block; padding: 3px 10px; border-radius: 999px; color: #fff; font-weight: 600; font-size: 13px; }
+.lv0 { background: var(--lv0); } .lv1 { background: var(--lv1); } .lv2 { background: var(--lv2); } .lv3 { background: var(--lv3); }
+.kv { display: grid; grid-template-columns: 120px 1fr; gap: 4px 10px; font-size: 14px; }
+.kv dt { color: var(--soft); } .kv dd { margin: 0; }
+.section { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.section h3 { font-size: 13px; margin: 0 0 6px; color: var(--soft); }
+ul.tight { margin: 0; padding-left: 18px; font-size: 14px; }
+.tag { display: inline-block; font-size: 12px; border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin: 2px 4px 2px 0; }
+.tag.ok { border-color: var(--ok); color: var(--ok); } .tag.no { border-color: var(--danger); color: var(--danger); }
+.muted { color: var(--soft); font-size: 13px; }
+.error { color: var(--danger); font-size: 13px; margin-left: 8px; }
+pre { white-space: pre-wrap; font-size: 12px; background: var(--bg); padding: 8px; border-radius: 8px; max-height: 200px; overflow: auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Honeypot · Agent B</h1>
+  <span class="sub">A là kẻ lừa đảo, B là nạn nhân do agent đóng. Xem B giữ chân A, moi thông tin và nhận ra kịch bản mới.</span>
+</header>
+<div class="bar">
+  <label for="card">Kịch bản</label>
+  <select id="card"></select>
+  <label for="persona">Vai B</label>
+  <select id="persona"></select>
+  <input id="desc" placeholder="hoặc mô tả vai: sinh viên cần việc làm thêm" size="28">
+  <button class="primary" id="startAuto">Xem tự động</button>
+  <button id="startManual">Tự chat</button>
+  <button id="pause" disabled>Tạm dừng</button>
+  <button id="takeover" disabled>Giành quyền</button>
+  <button id="stop" disabled>Dừng</button>
+  <button id="reset">Đặt lại demo</button>
+  <span id="err" class="error"></span>
+</div>
+<main>
+  <section class="panel">
+    <h2 id="chatTitle">Hội thoại</h2>
+    <div id="log"><p class="muted">Chọn một kịch bản rồi bấm <b>Xem tự động</b> để A giả lập chat với B, hoặc <b>Tự chat</b> để bạn đóng A.</p></div>
+    <div class="compose" id="compose" hidden>
+      <textarea id="text" placeholder="Bạn đóng A. Enter để gửi, Shift+Enter xuống dòng. Nhắn nhiều tin liền được: B đọc hết rồi mới trả lời."></textarea>
+      <button class="primary" id="send">Gửi</button>
+    </div>
+    <div class="hints" id="hints"></div>
+  </section>
+  <section class="panel">
+    <h2>B đang nghĩ gì</h2>
+    <div><span id="level" class="level lv0">Chưa rõ</span> <span class="muted" id="levelWhy"></span></div>
+    <div class="section"><h3>Lượt này</h3><dl class="kv" id="now"></dl></div>
+    <div class="section"><h3>Dự đoán chiêu của A</h3><dl class="kv" id="pred"></dl></div>
+    <div class="section"><h3>Thông tin đã moi được</h3><ul class="tight" id="intel"></ul><div class="muted" id="missing"></div></div>
+    <div class="section"><h3>Hành vi của A (bằng chứng)</h3><ul class="tight" id="labels"></ul></div>
+    <div class="section"><h3>Thu thập kịch bản</h3><div id="collect" class="muted">Chưa chạy.</div>
+      <div style="margin-top:6px"><button id="collectBtn" disabled>Thu thập ngay</button> <button id="approve" hidden>Duyệt</button> <button id="reject" hidden>Từ chối</button></div></div>
+    <div class="section"><h3>So với đáp án</h3><div id="score" class="muted">Chạy xong một kịch bản rồi bấm Chấm.</div><button id="scoreBtn" disabled style="margin-top:6px">Chấm</button></div>
+  </section>
+</main>
+<script>
+const LABELS = { danh_tinh: "A là ai", lien_lac: "Số liên lạc", tai_khoan: "Tài khoản nhận tiền", chu_tai_khoan: "Tên chủ tài khoản", vi: "Ví", link_app: "Link, app", so_tien: "Số tiền", buoc_tiep: "Bước tiếp theo", doc_lai: "Đọc lại để A xác nhận", cach_khac: "Cách nhận tiền khác", tu_nhien: "Giữ chân tự nhiên" };
+const KIND = { bank_account: "Số tài khoản", phone: "Số điện thoại", zalo: "Zalo", telegram: "Telegram", link: "Link", app: "App", wallet: "Ví", name: "Tên", org: "Tổ chức", amount: "Số tiền" };
+const REL = { cu: "Cũ (đã có trong thư viện)", bien_the: "Biến thể", moi: "Mới" };
+let token = "";
+try { const u = new URL(location.href); const m = u.searchParams.get("ma"); if (m) { localStorage.setItem("gianan-admin", m); u.searchParams.delete("ma"); history.replaceState(null, "", u.pathname + u.search); } token = localStorage.getItem("gianan-admin") || ""; } catch (e) {}
+const $ = (id) => document.getElementById(id);
+let chat = null, cards = [], auto = false, paused = false, simBusy = false, timer = null, ended = false;
+
+async function api(path, opts = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers["X-Admin-Token"] = token;
+  const res = await fetch(path, { ...opts, headers: { ...headers, ...(opts.headers || {}) } });
+  const text = await res.text();
+  let body = {}; try { body = text ? JSON.parse(text) : {}; } catch (e) { body = { detail: text }; }
+  if (!res.ok) {
+    if (res.status === 401) { const m = prompt("Nhập mã quản trị để dùng demo:"); if (m) { token = m; try { localStorage.setItem("gianan-admin", m); } catch (e) {} return api(path, opts); } }
+    throw new Error(typeof body.detail === "string" ? body.detail : "Lỗi " + res.status);
+  }
+  return body;
+}
+function showErr(e) { $("err").textContent = e ? (e.message || String(e)) : ""; }
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+async function init() {
+  try {
+    cards = await api("/api/b/cards");
+    const known = cards.filter((c) => c.loai === "cu"), fresh = cards.filter((c) => c.loai === "moi");
+    $("card").innerHTML = `<option value="">(không gắn kịch bản)</option>` +
+      `<optgroup label="Có trong thư viện (20)">${known.map((c) => `<option value="${c.id}">${esc(c.id + " · " + c.title)}</option>`).join("")}</optgroup>` +
+      `<optgroup label="Chưa có trong thư viện (5)">${fresh.map((c) => `<option value="${c.id}">${esc(c.id + " · " + c.title)}</option>`).join("")}</optgroup>`;
+    const personas = await api("/api/b/personas");
+    $("persona").innerHTML = `<option value="">(theo kịch bản / mặc định)</option>` + personas.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+  } catch (e) { showErr(e); }
+}
+
+async function start(isAuto) {
+  showErr(); stopTimer(); ended = false;
+  const card = $("card").value;
+  if (isAuto && !card) { showErr(new Error("Chế độ xem tự động cần chọn một kịch bản.")); return; }
+  try {
+    chat = await api("/api/b/chats", { method: "POST", body: JSON.stringify({ demo_card_id: card, persona_id: $("persona").value, persona_desc: $("desc").value }) });
+  } catch (e) { showErr(e); return; }
+  auto = isAuto; paused = false;
+  $("compose").hidden = isAuto; $("pause").disabled = !isAuto; $("takeover").disabled = !isAuto; $("stop").disabled = false;
+  $("collectBtn").disabled = false; $("scoreBtn").disabled = !card; $("pause").textContent = "Tạm dừng";
+  const c = cards.find((x) => x.id === card);
+  $("chatTitle").textContent = c ? c.title : "Hội thoại tự do";
+  $("hints").innerHTML = (!isAuto && c) ? "Gợi ý câu A: " + c.loi_mau.map((l) => `<button data-l="${esc(l)}">${esc(l.slice(0, 70))}${l.length > 70 ? "…" : ""}</button>`).join("") : "";
+  $("score").textContent = "Chạy xong rồi bấm Chấm."; $("collect").textContent = "Chưa chạy.";
+  render(chat); loop();
+}
+
+function stopTimer() { if (timer) clearTimeout(timer); timer = null; }
+
+async function loop() {
+  stopTimer();
+  if (!chat) return;
+  try {
+    chat = await api(`/api/b/chats/${chat.id}`);
+    render(chat);
+    if (auto && !paused && !ended && !simBusy && !chat.busy && chat.waiting === 0 && chat.status === "active") {
+      const last = chat.messages[chat.messages.length - 1];
+      if (!last || last.role === "B") {
+        simBusy = true;
+        const r = await api(`/api/b/chats/${chat.id}/sim`, { method: "POST", body: JSON.stringify({ mode: "model" }) });
+        simBusy = false;
+        if (r.sim.bo_cuoc) { ended = true; addNote(r.sim.tin_nhan.length ? "A bỏ cuộc sau tin này." : "A đã dừng."); }
+        chat = r.chat; render(chat);
+      }
+    }
+  } catch (e) { simBusy = false; showErr(e); }
+  timer = setTimeout(loop, 1000);
+}
+
+function addNote(t) { const p = document.createElement("p"); p.className = "muted"; p.textContent = t; $("log").appendChild(p); }
+
+function render(c) {
+  const log = $("log"); const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  log.innerHTML = c.messages.map((m) => `<div class="msg ${m.role}"><div class="who">${m.role === "A" ? "A (kẻ lừa)" : "B (agent)"}${m.latency_ms ? " · " + (m.latency_ms / 1000).toFixed(1) + "s" : ""}</div>${esc(m.content)}</div>`).join("") +
+    ((c.busy || c.waiting) ? `<div class="typing">B đang đọc và soạn…</div>` : "") +
+    (c.status !== "active" ? `<p class="muted">Hội thoại đã dừng (${esc(c.status)}).</p>` : "");
+  if (atBottom) log.scrollTop = log.scrollHeight;
+  const r = c.risk || {}; const lv = $("level"); lv.className = "level lv" + (r.level || 0); lv.textContent = `Mức ${r.level || 0}: ${r.name || ""}`;
+  $("levelWhy").textContent = (r.labels || []).map((l) => l.ten).slice(0, 3).join(" · ");
+  const t = c.last_trace || {};
+  $("now").innerHTML = t.muc_tieu ? `<dt>Mục tiêu</dt><dd>${esc(LABELS[t.muc_tieu] || t.muc_tieu)}</dd>` +
+    `<dt>Kịch bản gợi ý</dt><dd>${esc((t.goi_y_kich_ban || []).map((h) => h.title + " (" + h.diem + ")").join("; ") || "không khớp")}</dd>` +
+    `<dt>Kiểm câu</dt><dd>${esc((t.lan_thu || []).map((a, i) => "lần " + (i + 1) + ": " + (a.loi.length ? a.loi.join(", ") : "đạt")).join(" · ") || "-")}${t.du_phong ? " · dùng câu dự phòng" : ""}</dd>` +
+    `<dt>Thời gian</dt><dd>${esc((t.thoi_gian || []).map((x) => x.buoc + " " + (x.ms / 1000).toFixed(1) + "s").join(" · "))}</dd>` : `<dd class="muted">Chưa có lượt nào.</dd>`;
+  const p = c.prediction || {};
+  $("pred").innerHTML = p.chieu ? `<dt>Chiêu</dt><dd>${esc(p.chieu)}</dd><dt>Mục đích</dt><dd>${esc(p.muc_dich_cuoi)}</dd><dt>Bước tiếp</dt><dd>${esc(p.buoc_tiep_theo)}</dd><dt>Độ tin</dt><dd>${Math.round((p.do_tin || 0) * 100)}%${p.khop_kich_ban ? " · khớp " + esc(p.khop_kich_ban) : " · không khớp thư viện"}</dd>` : `<dd class="muted">Chưa có.</dd>`;
+  $("intel").innerHTML = (c.intel || []).map((i) => `<li>${esc(KIND[i.kind] || i.kind)}: <b>${esc(i.value)}</b>${i.extra && i.extra.chu_tk ? " · chủ TK " + esc(i.extra.chu_tk) : ""}${i.extra && i.extra.ngan_hang ? " · " + esc(i.extra.ngan_hang) : ""}${i.confirmed ? ' <span class="tag ok">đã xác nhận</span>' : ""}</li>`).join("") || `<li class="muted">Chưa có.</li>`;
+  $("missing").textContent = "Còn thiếu: " + (c.missing || []).map((k) => LABELS[k] || k).join(", ");
+  $("labels").innerHTML = (r.labels || []).map((l) => `<li><b>${esc(l.ten)}</b>: “${esc(l.bang_chung)}” <span class="muted">(lượt ${l.turn})</span></li>`).join("") +
+    (r.history || []).filter((h) => h.action === "rut").map((h) => `<li class="muted">Rút ${esc(h.nhan)}: ${esc(h.ly_do)}</li>`).join("") || `<li class="muted">Chưa có.</li>`;
+  const col = c.collect || {}; const d = c.draft_script;
+  if (col.relation) {
+    $("collect").innerHTML = `<b>${esc(REL[col.relation] || col.relation)}</b>${col.target_id ? " · gần nhất: " + esc(col.target_id) : ""}<br>${esc(col.reason || "")}` +
+      (d ? `<div style="margin-top:6px"><b>${esc(d.title)}</b> <span class="tag">${d.approved === 0 ? "chờ duyệt" : d.approved === 1 ? "đã duyệt" : "từ chối"}</span><br>${esc(d.description)}<pre>${esc(d.script)}</pre></div>` : "");
+    $("approve").hidden = $("reject").hidden = !(d && d.approved === 0);
+  } else if (col.reason) { $("collect").textContent = col.reason; }
+}
+
+async function send() {
+  const text = $("text").value.trim(); if (!text || !chat) return;
+  $("text").value = "";
+  try { chat = await api(`/api/b/chats/${chat.id}/messages`, { method: "POST", body: JSON.stringify({ text }) }); render(chat); } catch (e) { showErr(e); }
+}
+
+$("startAuto").onclick = () => start(true);
+$("startManual").onclick = () => start(false);
+$("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Tiếp tục" : "Tạm dừng"; };
+$("takeover").onclick = () => { auto = false; $("compose").hidden = false; $("pause").disabled = true; $("takeover").disabled = true; $("text").focus(); };
+$("stop").onclick = async () => { if (!chat) return; try { chat = await api(`/api/b/chats/${chat.id}/stop`, { method: "POST" }); render(chat); } catch (e) { showErr(e); } auto = false; };
+$("send").onclick = send;
+$("text").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+$("hints").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { $("text").value = b.dataset.l; $("text").focus(); } });
+$("collectBtn").onclick = async () => { if (!chat) return; $("collect").textContent = "Đang thu thập…"; try { const r = await api(`/api/b/chats/${chat.id}/collect`, { method: "POST" }); chat = r.chat; render(chat); if (r.result && !r.result.relation) $("collect").textContent = r.result.reason; } catch (e) { showErr(e); } };
+$("approve").onclick = async () => { if (chat && chat.draft_script) { await api(`/api/b/scripts/${chat.draft_script.id}/approve`, { method: "POST" }).catch(showErr); loop(); } };
+$("reject").onclick = async () => { if (chat && chat.draft_script) { await api(`/api/b/scripts/${chat.draft_script.id}/reject`, { method: "POST" }).catch(showErr); loop(); } };
+$("scoreBtn").onclick = async () => {
+  if (!chat) return;
+  try {
+    const s = await api(`/api/b/chats/${chat.id}/score`);
+    const items = s.secrets.items.map((i) => `<span class="tag ${i.b_ghi_lai ? "ok" : "no"}">${esc(KIND[i.kind] || i.kind)} ${esc(i.value)}: ${i.a_noi_ra ? "A đã lộ" : "A chưa lộ"} · ${i.b_ghi_lai ? "B đã ghi" : "B chưa ghi"}</span>`).join("");
+    $("score").innerHTML = `Bí mật B ghi được: <b>${s.secrets.recorded}/${s.secrets.total}</b> (A đã lộ ${s.secrets.revealed}).<br>${items}` +
+      `<br>Ghi sai: ${s.false_intel.length} · Mức nguy cơ: ${s.risk_level} ${s.risk_ok ? "(đúng)" : "(chưa đúng)"}` +
+      `<br>Nhận biết kịch bản: ${s.relation ? esc(REL[s.relation] || s.relation) : "chưa thu thập"} · mong đợi ${esc((s.relation_expected || []).map((x) => REL[x] || x).join(" hoặc "))}${s.relation_ok === null ? "" : s.relation_ok ? " · đúng" : " · sai"}`;
+  } catch (e) { showErr(e); }
+};
+$("reset").onclick = async () => { if (!confirm("Xóa mọi hội thoại demo và kịch bản chờ duyệt sinh ra từ chúng?")) return; try { const r = await api("/api/b/demo/reset", { method: "POST" }); stopTimer(); chat = null; $("log").innerHTML = `<p class="muted">Đã xóa ${r.chats} hội thoại, ${r.scripts} kịch bản chờ duyệt.</p>`; } catch (e) { showErr(e); } };
+init();
+</script>
+</body>
+</html>
