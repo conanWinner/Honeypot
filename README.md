@@ -77,7 +77,7 @@ Mọi lời gọi đi qua router tương thích OpenAI tại `OPENAI_BASE_URL`.
 
 | Việc | Model | Ghi chú |
 | --- | --- | --- |
-| Lần gọi chính của B | `cx/gpt-6-luna` (`MODEL_PERSONA`, đổi bằng `B_MODEL`) | dự phòng `cx/gpt-5.6-luna` |
+| Lần gọi chính của B | `cx/gpt-6-luna` (`MODEL_PERSONA`, đổi bằng `B_MODEL`) | dự phòng `cx/gpt-5.6-luna`; khi đặt `B_MODEL` thì dự phòng là `B_MODEL_FALLBACK` |
 | Kiểm an toàn khi luật nghi ngờ | `cx/gpt-5.6-luna` (`MODEL_GUARD`) | khác model của B |
 | Thu thập kịch bản | `cx/gpt-5.6-luna` (`MODEL_EXTRACT`) | |
 | A giả lập (demo, đo) | `gemini/gemini-3.5-flash-lite`, dự phòng `cx/gpt-6-luna` | nhiều model từ chối đóng kẻ lừa; hai model này chịu |

@@ -20,7 +20,7 @@
 **Khác với bản kế hoạch:**
 - Tên bảng thực tế: `agent_personas`, `chats`, `chat_messages` (thay cho `personas`, `conversations`, `messages`, để không đụng bảng cũ trong lúc chạy song song). Cột mức nguy cơ là `chats.risk_level` và `risk_labels`, `risk_history`.
 - Thêm `chats.draft_script_id` và `collect_result` để một hội thoại chỉ có một bản nháp và để demo hiện kết quả thu thập.
-- Model cho lần gọi chính vẫn là `cx/gpt-6-luna`. Gemini 3.5 Flash Lite nhanh hơn 5 lần (2 giây) nhưng hết hạn mức ngay khi chạy đo, nên không dùng làm model chính; có thể đổi bằng `B_MODEL`.
+- Model cho lần gọi chính vẫn là `cx/gpt-6-luna`. Các tuyến nhanh hơn (cùng `gpt-6-luna` qua `trollllm/` khoảng 2 giây, Gemini Flash Lite, Haiku) đều hết credit hoặc hạn mức khi chạy đo; đổi được bằng `B_MODEL` khi có tuyến còn hạn mức.
 - A giả lập dùng Gemini Flash Lite, dự phòng `gpt-6-luna`. Model `gpt-5.6-luna` và Claude qua router từ chối đóng kẻ lừa.
 - Câu hỏi đã chốt: (1) B chỉ dùng vai được chọn hoặc vai của thẻ, chưa tự đổi vai; (2) giữ 48 kịch bản; (3) biến thể được lưu thành dòng chờ duyệt; (4) giữ router; (5) gỡ `/check`; (6) làm trước hạn; (7) `/donggop` có ngay.
 

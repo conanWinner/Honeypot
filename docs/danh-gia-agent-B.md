@@ -67,6 +67,28 @@ Kết quả trên bộ nghiệm thu không kém bộ chỉnh, nên không thấy
 
 Một lỗi mức nguy cơ: tin thật của nhà mạng nhắc gia hạn gói cước (h07) lên mức 2 ở một trong hai lần chạy. Hai chiêu mới (h05 mua bán USDT, h06 học bổng du học) được xếp `moi` và `bien_the`; cả hai đều được chấp nhận vì cơ chế gần một số kịch bản trong thư viện.
 
+## Độ trễ
+
+Mục tiêu trong kế hoạch là độ trễ model ≤ 7 giây. **Chưa đạt**: trung vị 11–12 giây trong các lần đo (gồm cả lần gọi kiểm an toàn và lần viết lại khi vi phạm luật).
+
+Đã thử (02/12/2026, cùng một ngữ cảnh thật):
+
+| Model / tuyến | Một lời gọi | 6 lời gọi song song |
+|---|---|---|
+| `cx/gpt-6-luna` (đang dùng) | 6,5–9,9 giây | 6,3–8,7 giây, đều thành công |
+| `trollllm/gpt-6-luna` (cùng model, tuyến khác) | 1,8–2,2 giây, chất lượng tương đương | hết credit (402) ngay khi chạy đo |
+| `trollllm/claude-haiku-*`, `trollllm/gemini-3-8-flash` | khoảng 2 giây | hết credit (402) |
+| `gemini/gemini-3.5-flash-lite` | khoảng 2 giây | hết hạn mức (429) |
+| `ag/gemini-3.8-flash-low` | khoảng 3 giây | bị giới hạn (403) |
+| `openai/gpt-4.1-mini`, `openai/gpt-5.4-mini` | 2–6 giây | router báo sai khóa (401) |
+| `nvidia/deepseek-v4-flash` | khoảng 2 giây | model đã gỡ (410) |
+
+Kết luận: model và prompt đủ nhanh khi có tuyến còn hạn mức (khoảng 2 giây), nhưng tuyến duy nhất ổn định lúc đo là `cx/`. Đổi tuyến bằng biến `B_MODEL` (dự phòng `B_MODEL_FALLBACK`), không cần sửa mã. Thời gian người dùng thật chờ còn cộng thêm thời gian gom tin (khoảng 4 giây) và nhịp gõ giả lập; với chat thật, tổng 15–25 giây vẫn giống người trả lời.
+
+### Lần đo bản 3 (bỏ)
+
+Lần đo thử tuyến `trollllm/` (bản 3) cho số thấp hơn bản 2 (B ghi lại 55% trên 19 cuộc hợp lệ, 52% ở bộ nghiệm thu). Đọc bản thoại cho thấy A giả lập (Gemini) bỏ vai rất nhiều trong lần đó: 13/45 cuộc từ chối thẳng, và nhiều cuộc khác đổi giọng giữa chừng ("Cô đừng đọc mã này cho ai", "dùng dịch vụ ký quỹ", "đối chiếu qua kênh chính thức") mà bộ nhận diện chưa bắt được. B trong các bản thoại vẫn làm đúng chiến thuật (đọc lại số, xin số tổng đài, viện cớ để hỏi cách khác). Vì A không ổn định, lần đo này không dùng để so sánh. Bộ nhận diện lời từ chối đã được mở rộng; cần một model đóng A ổn định hơn để đo lặp.
+
 ## Mức nguy cơ trên tin nhắn công khai
 
 Bộ `trannguyenthaituan/vietnamese_sms_dataset` (2.991 tin: 798 nhãn lừa đảo, 2.193 nhãn bình thường, gồm OTP, quảng cáo nhà mạng, thông báo giao dịch). Mỗi tin là lượt đầu của một hội thoại mới; đo mức nguy cơ B đặt sau lượt đó. Bộ dữ liệu là tin lẻ, còn mức của B tính trên cả hội thoại, nên số này chỉ đo phần gắn nhãn trên một tin.
@@ -88,7 +110,8 @@ Tin lừa đảo bị bỏ sót chủ yếu là tin bị cố ý làm rối ch�
 
 ## Việc còn lại
 
-- Độ trễ: tìm model nhanh có hạn mức đủ dùng, hoặc rút ngắn đầu ra của lần gọi chính.
+- Độ trễ: cần một tuyến nhanh còn hạn mức (xem mục Độ trễ), rồi đặt `B_MODEL`.
+- A giả lập: Gemini hay bỏ vai trá hình; cần model đóng A ổn định để đo lặp nhiều lần.
 - Mức nguy cơ trên tin lẻ dao động giữa các lần chạy; cần mẫu lớn hơn và chạy lặp. Quảng cáo nhà mạng có link vẫn đôi khi lên mức 2.
 - Chưa thử Telegram với tài khoản thật.
 - A giả lập vẫn đôi khi bỏ vai giữa chừng; lượt đó được thay bằng lời mẫu và đếm riêng.

@@ -361,6 +361,7 @@ def _call(provider, context: dict, settings, feedback: list[str] | None = None) 
         float(getattr(settings, "b_temperature", 0.6)),
         role="persona",
         model=(getattr(settings, "b_model", "") or None),
+        fallback_model=(getattr(settings, "b_model_fallback", "") or None) if getattr(settings, "b_model", "") else None,
         max_tokens=900,
         timeout=float(getattr(settings, "b_timeout", 20)),
         fallback_timeout=float(getattr(settings, "b_timeout", 20)),

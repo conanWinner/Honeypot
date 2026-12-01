@@ -50,6 +50,7 @@ services:
       GEMINI_EMBED_MODEL: ${GEMINI_EMBED_MODEL:-gemini-embedding-001}
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
       B_MODEL: ${B_MODEL:-}
+      B_MODEL_FALLBACK: ${B_MODEL_FALLBACK:-cx/gpt-6-luna}
       B_TIMEOUT: ${B_TIMEOUT:-20}
       B_QUIET_S: ${B_QUIET_S:-4}
       B_GATHER_MAX_S: ${B_GATHER_MAX_S:-12}
@@ -105,6 +106,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
       B_MODEL: ${B_MODEL:-}
+      B_MODEL_FALLBACK: ${B_MODEL_FALLBACK:-cx/gpt-6-luna}
       B_QUIET_S: ${B_QUIET_S:-4}
       B_GATHER_MAX_S: ${B_GATHER_MAX_S:-12}
       B_DEADLINE_S: ${B_DEADLINE_S:-40}

@@ -86,8 +86,10 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     # Agent B (docs/ke-hoach-agent-B.md).
     b_temperature: float = 0.6
-    # Model for B's main call. Empty = the persona role model (MODEL_PERSONA), with its fallback.
+    # Model for B's main call. Empty = MODEL_PERSONA with its fallback. On 02/12/2026 the faster
+    # routes (trollllm/, ag/, openai/, nvidia/) were out of credits, rate limited or gone; see docs/danh-gia-agent-B.md.
     b_model: str = ""
+    b_model_fallback: str = "cx/gpt-6-luna"
     b_timeout: float = 20
     # Gather consecutive A messages: wait for this much quiet, at most b_gather_max_s from the first one.
     b_quiet_s: float = 4
