@@ -22,6 +22,7 @@
 - Thêm `chats.draft_script_id` và `collect_result` để một hội thoại chỉ có một bản nháp và để demo hiện kết quả thu thập.
 - Model cho lần gọi chính vẫn là `cx/gpt-6-luna`. Các tuyến nhanh hơn (cùng `gpt-6-luna` qua `trollllm/` khoảng 2 giây, Gemini Flash Lite, Haiku) đều hết credit hoặc hạn mức khi chạy đo; đổi được bằng `B_MODEL` khi có tuyến còn hạn mức.
 - A giả lập dùng Gemini Flash Lite, dự phòng `gpt-6-luna`. Model `gpt-5.6-luna` và Claude qua router từ chối đóng kẻ lừa.
+- Mục tiêu độ trễ: người dùng chọn giữ mặc định **một lần gọi** (moi được nhiều hơn, khoảng 8,8 giây, thời gian model nằm trong nhịp gõ giả lập) thay vì chế độ tách đôi đạt ≤ 7 giây (02/12/2026).
 - Câu hỏi đã chốt: (1) B chỉ dùng vai được chọn hoặc vai của thẻ, chưa tự đổi vai; (2) giữ 48 kịch bản; (3) biến thể được lưu thành dòng chờ duyệt; (4) giữ router; (5) gỡ `/check`; (6) làm trước hạn; (7) `/donggop` có ngay.
 
 ## Mục lục
