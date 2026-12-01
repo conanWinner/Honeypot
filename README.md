@@ -54,7 +54,8 @@ Thu thập kịch bản mới nếu được phép và mức nguy cơ ≥ 2
 - **Vai B** là một thẻ hồ sơ JSON (tuổi, nghề, vùng, cách nhắn, thông tin giả). Có vai mặc định, 8 thẻ mẫu, và tạo thẻ từ vài chữ mô tả. Thẻ lúc hội thoại diễn ra được lưu kèm hội thoại.
 - **Chiến thuật**: hợp tác nhưng vướng mắc. B tỏ ra muốn làm theo nhưng gặp trở ngại vô hại, buộc A đưa thêm thông tin. Ưu tiên hỏi cụ thể thứ A vừa nhắc tới.
 - **Mức nguy cơ 0–3**: model chỉ gắn nhãn hành vi kèm câu trích nguyên văn; code tính mức. Nhãn rút được khi có bằng chứng mới; mọi thay đổi có lịch sử. Thông tin chỉ "đã xuất hiện" ở hội thoại khác không tính; chỉ thông tin người vận hành xác minh (`intel_verdicts`) mới là bằng chứng mạnh.
-- **Tin liên tiếp**: B chờ A im khoảng 4 giây (tối đa 12 giây) rồi trả lời một lần; soạn lại tối đa một lần nếu A nhắn thêm; hạn chót cứng 40 giây.
+- **Tin liên tiếp**: B chờ A im khoảng 4 giây (tối đa 12 giây) rồi trả lời một lần; soạn lại tối đa một lần nếu A nhắn thêm; hạn chót cứng 40 giây. Thời gian model chạy được tính vào nhịp gõ giả lập.
+- **Độ trễ**: một lần gọi mất khoảng 9 giây qua router (`cx/`). `B_SPLIT_ANALYSIS=true` tách câu trả lời khỏi phân tích, còn khoảng 6 giây nhưng moi kém hơn; xem [đánh giá](docs/danh-gia-agent-B.md#độ-trễ).
 - **Thu thập kịch bản**: chỉ với hội thoại được phép đóng góp. Tìm 5 kịch bản gần nhất rồi model xếp cũ / biến thể / mới. Cũ thì không ghi gì vào thư viện; mới và biến thể thành dòng `approved = 0`, lời A đã che số, link, tên.
 
 ## Database

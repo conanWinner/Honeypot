@@ -39,7 +39,7 @@ def main() -> None:
     from fastapi.testclient import TestClient
 
     from app.agentb.chats import create_chat, receive
-    from app.agentb.turn import draft_turn
+    from app.agentb.turn import draft_turn, finish_analysis
     from app.main import create_app
     from scripts.import_public_datasets import parse_huggingface_csv
 
@@ -64,6 +64,8 @@ def main() -> None:
                 session.commit()
                 try:
                     draft = draft_turn(session, chat, provider, settings)
+                    if draft:
+                        finish_analysis(draft, 1, 60)
                 except Exception as exc:
                     return {"label": row["label"], "error": repr(exc)}
                 session.rollback()

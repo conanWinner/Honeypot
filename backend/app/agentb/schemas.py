@@ -53,6 +53,26 @@ class BTurn(BaseModel):
     goi_toi_la: str = ""
 
 
+class BReply(BaseModel):
+    """The fast call: the goal and the reply, decided together. suy_nghi comes first on purpose:
+    a short thought before the reply keeps B probing (without it B turned passive, eval 02/12/2026)."""
+
+    suy_nghi: str = ""
+    muc_tieu: str = "tu_nhien"
+    tra_loi: str = ""
+    tu_nhan: list[str] = Field(default_factory=list)
+    goi_toi_la: str = ""
+
+
+class BAnalysis(BaseModel):
+    """The parallel call: what A did, what A gave away, what A will do next."""
+
+    hanh_vi: list[Label] = Field(default_factory=list)
+    rut_nhan: list[Withdraw] = Field(default_factory=list)
+    thong_tin_moi: list[Fact] = Field(default_factory=list)
+    du_doan: Prediction = Field(default_factory=Prediction)
+
+
 class SimOut(BaseModel):
     tin_nhan: list[str] = Field(default_factory=list)
     bo_cuoc: bool = False

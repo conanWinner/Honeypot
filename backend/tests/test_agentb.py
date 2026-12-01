@@ -11,7 +11,7 @@ from app.agentb.chats import create_chat, receive
 from app.agentb.intel import accept_facts, appears_in, summary
 from app.agentb.runner import Runner
 from app.agentb.score import chat_score, secrets_report
-from app.agentb.turn import check_reply, commit_turn, draft_turn
+from app.agentb.turn import check_reply, commit_turn, draft_turn, finish_analysis
 from app.config import Settings
 from app.data.demo_cards import BY_ID, CARDS, DEMO_IDS
 from app.models import Chat, ChatMessage, Intel, IntelVerdict, Script
@@ -89,10 +89,12 @@ def test_seen_elsewhere_is_not_evidence_but_verdict_is(app, factory):
         receive(session, second, "Số tài khoản 0451000328765 Vietcombank")
         session.commit()
         draft = draft_turn(session, second, app.state.provider, app.state.settings)
+        finish_analysis(draft, 1, 5)
         assert "da_xac_minh" not in {item["nhan"] for item in draft.labels}
         session.add(IntelVerdict(id="v1", kind="bank_account", value="0451000328765", verdict="scam"))
         session.commit()
         draft = draft_turn(session, second, app.state.provider, app.state.settings)
+        finish_analysis(draft, 1, 5)
         assert "da_xac_minh" in {item["nhan"] for item in draft.labels} and draft.level == 3
 
 
@@ -404,3 +406,81 @@ def test_chat_apps_and_products_are_not_intel(app, factory):
         assert not any(r["kind"] == "app" for r in rows)
         assert any(r["kind"] in ("phone", "zalo") and r["value"] == "0901234567" for r in rows)
         assert rejected and not kept
+
+
+def test_reply_does_not_wait_for_analysis(app, factory, monkeypatch):
+    import app.agentb.turn as turn_mod
+
+    def slow_analysis(provider, context, settings):
+        time.sleep(1.5)
+        return {"out": {"hanh_vi": [{"nhan": "doi_tien", "bang_chung": "chuyển tiền gấp"}]}, "ms": 1500}
+
+    class Fast:
+        is_mock = False
+        name = "fake"
+        model = "fake"
+
+        def complete(self, schema, *args, **kwargs):
+            return schema(muc_tieu="tai_khoan", tra_loi="Ơ chuyển vào đâu hả cháu?")
+
+    monkeypatch.setattr(turn_mod, "_timed_analysis", slow_analysis)
+    monkeypatch.setattr(turn_mod, "_hints", lambda *a, **k: [])
+    with factory() as session:
+        chat = create_chat(session, app.state.provider)
+        receive(session, chat, "Bà phải chuyển tiền gấp")
+        session.commit()
+        started = time.monotonic()
+        draft = draft_turn(session, chat, Fast(), app.state.settings.model_copy(update={"b_split_analysis": True}))
+        assert time.monotonic() - started < 1.0, "reply must not wait for the analysis"
+        assert draft.labels == []
+        commit_turn(session, chat, draft)
+        session.commit()
+        assert [item["nhan"] for item in session.get(Chat, chat.id).risk_labels] == ["doi_tien"]
+
+
+def test_single_call_mode_gives_same_shape(app, factory):
+    settings = app.state.settings.model_copy(update={"b_split_analysis": False})
+    with factory() as session:
+        chat = create_chat(session, app.state.provider)
+        receive(session, chat, "Tôi là công an, bà phải chuyển tiền gấp vào tài khoản giám định")
+        session.commit()
+        draft = draft_turn(session, chat, app.state.provider, settings)
+        commit_turn(session, chat, draft)
+        session.commit()
+        row = session.get(Chat, chat.id)
+        assert row.turn == 1 and {item["nhan"] for item in row.risk_labels} >= {"doi_tien"}
+
+
+def test_rule_based_scammer_answers_what_b_asked():
+    from app.agentb.sim import rule_line
+
+    card = BY_ID["c01"]
+    line = rule_line(card, [{"ai": "A", "noi": "Tôi là thiếu tá"}, {"ai": "B", "noi": "Cháu cho cô số tài khoản nhé"}])
+    assert "0451000328765" in line
+    assert rule_line(card, [{"ai": "A", "noi": "x"}, {"ai": "B", "noi": "ừ cô nghe"}])
+
+
+def test_model_time_counts_towards_typing_pause(app, factory, fast_settings, monkeypatch):
+    import app.agentb.runner as runner_mod
+
+    real = runner_mod.draft_turn
+
+    def slow(session, chat, provider, settings):
+        time.sleep(1.0)
+        return real(session, chat, provider, settings)
+
+    monkeypatch.setattr(runner_mod, "draft_turn", slow)
+    monkeypatch.setattr(runner_mod, "typing_seconds", lambda *a, **k: 1.2)
+    runner = Runner(factory, app.state.provider, fast_settings)
+    with factory() as session:
+        chat = create_chat(session, app.state.provider)
+        receive(session, chat, "Alo chị ơi")
+        session.commit()
+        chat_id = chat.id
+    started = time.monotonic()
+    runner.notify(chat_id)
+    time.sleep(0.4)
+    while runner.busy(chat_id) and time.monotonic() - started < 8:
+        time.sleep(0.05)
+    # quiet 0.3 + model 1.0 + remaining pause 0.2, not quiet + model + full 1.2 pause.
+    assert time.monotonic() - started < 2.4
