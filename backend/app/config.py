@@ -84,6 +84,17 @@ class Settings(BaseSettings):
     telegram_allowed_user_ids: str = ""
     telegram_business_enabled: bool = False
     log_level: str = "INFO"
+    # Limits on POST /api/*. Requests carrying the right X-Admin-Token skip them. 0 = no limit.
+    rate_limit_enabled: bool = True
+    rate_llm_per_minute: int = 10
+    rate_llm_per_day: int = 200
+    rate_other_per_minute: int = 60
+    # Cap on LLM-backed requests across all users per UTC day.
+    llm_daily_requests: int = 3000
+    # Read the client IP from X-Real-IP. Only safe when the API is reachable through nginx alone.
+    trust_proxy: bool = False
+    # Comma-separated origins allowed to call the API from another site. Empty = same origin only.
+    cors_origins: str = ""
 
 
 @lru_cache

@@ -107,12 +107,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    origins = [item.strip() for item in settings.cors_origins.split(",") if item.strip()]
+    if origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
+    if settings.rate_limit_enabled:
+        from app.ratelimit import RateLimiter, RateLimitMiddleware
+
+        app.state.rate_limiter = RateLimiter(settings)
+        app.add_middleware(RateLimitMiddleware, limiter=app.state.rate_limiter)
     from app.api.training import router as training_router
 
     app.include_router(router, prefix="/api")

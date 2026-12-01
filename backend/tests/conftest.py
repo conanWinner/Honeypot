@@ -8,6 +8,7 @@ os.environ["LLM_PROVIDER"] = "mock"
 os.environ["GEMINI_API_KEY"] = ""
 os.environ["OPENAI_API_KEY"] = ""
 os.environ["ADMIN_TOKEN"] = ""
+os.environ["RATE_LIMIT_ENABLED"] = "false"
 
 import pytest
 from fastapi.testclient import TestClient

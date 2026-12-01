@@ -51,8 +51,14 @@ services:
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
       GUARD_SKIP_PLAIN: ${GUARD_SKIP_PLAIN:-true}
       ANALYST_GRACE: ${ANALYST_GRACE:-1.0}
+      TRUST_PROXY: "true"
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      RATE_LLM_PER_MINUTE: ${RATE_LLM_PER_MINUTE:-10}
+      RATE_LLM_PER_DAY: ${RATE_LLM_PER_DAY:-200}
+      RATE_OTHER_PER_MINUTE: ${RATE_OTHER_PER_MINUTE:-60}
+      LLM_DAILY_REQUESTS: ${LLM_DAILY_REQUESTS:-3000}
     ports:
-      - "8091:8000"
+      - "127.0.0.1:8091:8000"
     depends_on:
       honeypot-db:
         condition: service_healthy
