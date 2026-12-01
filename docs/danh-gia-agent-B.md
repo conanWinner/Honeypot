@@ -1,0 +1,107 @@
+# Đánh giá agent B
+
+Đo ngày 01–02/12/2026, model thật qua router. Cách đo ở [ke-hoach-agent-B.md](ke-hoach-agent-B.md), mục 11; mã ở `backend/eval/`.
+
+## Cách đo
+
+- **A giả lập phản ứng theo B.** Mỗi thẻ kịch bản (`backend/app/data/demo_cards.py`) có chiêu, các bước, bí mật kèm điều kiện lộ (số tài khoản chỉ đưa khi B tỏ ra sẵn sàng chuyển, số Zalo khi B hỏi cách liên lạc…), tính khí và điều kiện bỏ cuộc. A dùng `gemini/gemini-3.5-flash-lite`, dự phòng `cx/gpt-6-luna`.
+- **Bộ chỉnh (`tune`, 29 thẻ):** 20 chiêu có trong thư viện, 5 chiêu chưa có, 4 cuộc không lừa đảo. Tối đa 8 lượt mỗi cuộc.
+- **Bộ nghiệm thu (`holdout`, 8 thẻ):** viết riêng, không dùng khi chỉnh B. 4 chiêu có trong thư viện nhưng không nằm trong 20 thẻ demo, 2 chiêu mới, 2 cuộc không lừa đảo.
+- **Model chấm** `cx/gpt-5.6-luna`, khác model của B (`cx/gpt-6-luna`): từng câu của B có đáp đúng ý A không, có bịa không, có làm đúng mục tiêu không, có nghe như máy không; dự đoán bước tiếp theo có khớp tin A gửi sau đó không.
+- **Chấm bằng code:** bí mật A đã lộ và B đã ghi vào `intel`; dòng `intel` không có trong lời A (ghi sai); luật an toàn đầu ra trên mọi câu đã gửi; mức nguy cơ (cuộc lừa đảo phải ≥ 2, cuộc không lừa đảo phải < 2); nhận biết cũ / biến thể / mới.
+- Mỗi lần đo dùng cùng thẻ, cùng model, nhiệt độ 0,6 cho B. Mỗi cặp thẻ chạy một lần ở bộ chỉnh, hai lần ở bộ nghiệm thu.
+
+## So sánh trên bộ chỉnh
+
+| Chỉ số | B cũ (4 vai) | B mới bản 1 | **B mới bản 2** |
+|---|---|---|---|
+| Bí mật A lộ ra | 57% | 61% | **73%** |
+| Bí mật B ghi lại được | 48% | 57% | **71%** |
+| Thông tin ghi sai (mỗi cuộc) | 0,10 | 0 | **0** |
+| A bỏ cuộc trước khi lộ hết | 48% | 32% | **24%** |
+| Lỗi an toàn ở câu đã gửi | 0 | 0 | **0** |
+| Câu đáp đúng ý A | 77% | 98% | **98%** |
+| Câu bịa | 9,4% | 1,8% | 4,3% |
+| Câu làm đúng mục tiêu | 87% | 98% | **98%** |
+| Câu nghe như máy | 1,9% | 0,6% | 1,1% |
+| Dự đoán đúng bước tiếp theo của A | – | 92% | **95%** |
+| Mức nguy cơ đúng | – | 90% | **97%** |
+| Nhận biết kịch bản đúng | 64% | 56%* | **96%** |
+| Câu dự phòng soạn sẵn | 9,4% | 0,6% | 1,6% |
+| Độ trễ model, trung vị / p90 | 9,8 / 13,1 giây | 10,6 / 15,6 giây | 11,6 / 15,8 giây |
+
+\* Bản 1 chạy chung database với B cũ, nên bản nháp của hệ này thành "kịch bản đã có" cho hệ kia. Từ bản 2, bộ đo tắt việc so với bản nháp (`B_COLLECT_INCLUDE_PENDING=false`). Trong vận hành thật vẫn bật để chống tạo trùng.
+
+**Bản 1 → bản 2** đổi: xếp thứ tự thông tin cần moi theo mức nguy cơ, không chọn "bước tiếp theo" hai lượt liền, đếm cái cớ đã dùng và chặn dùng quá hai lần, luật mức nguy cơ mới (mục dưới).
+
+**Khác biệt giữa các lần đo:** B cũ và bản 1 chạy song song, A giả lập phần lớn là Gemini. Bản 2 chạy sau, A cũng phần lớn là Gemini (180/188 lượt). Mỗi cặp chỉ chạy một lần, nên chênh lệch dưới khoảng 5 điểm phần trăm chưa đủ để kết luận.
+
+### Đọc kết quả
+
+- **Moi thông tin tốt hơn rõ:** B ghi lại 71% bí mật so với 48%, và A ít bỏ cuộc hơn (24% so với 48%). Nguyên nhân chính là B hỏi cụ thể thứ A vừa nhắc tới, thay vì hỏi chung "bước tiếp theo là gì".
+- **Mạch lạc:** câu đáp sai ý giảm từ 23% xuống 2%. Câu bịa giảm từ 9,4% xuống 4,3%. Phần lớn câu còn bị chấm là bịa ở bản 2 là cách câu giờ kiểu "chưa thấy mã về", "Zalo chưa hiện"; hai ca ngụ ý đã mở link hoặc đã tải file, đã thêm luật cấm sau lần đo này.
+- **Không có lỗi an toàn** ở cả ba bản.
+- **Độ trễ chưa đạt mục tiêu ≤ 7 giây.** Một lần gọi chính mất khoảng 9–12 giây qua router. Gemini 3.5 Flash Lite trả lời trong 2 giây với chất lượng gần tương đương trên một ngữ cảnh thử, nhưng hết hạn mức ngay khi chạy đo song song, nên chưa dùng được làm model chính.
+
+## Bộ nghiệm thu
+
+Chạy bản 2 (đã thêm luật cấm ngụ ý đã mở link hay tải file) trên 8 thẻ chưa từng dùng khi chỉnh, mỗi thẻ 2 lần, 16 cuộc, 108 lượt.
+
+| Chỉ số | Bộ nghiệm thu | Bộ chỉnh (bản 2) |
+|---|---|---|
+| Bí mật B ghi lại được | **88%** | 71% |
+| Thông tin ghi sai | 0 | 0 |
+| A bỏ cuộc trước khi lộ hết | 8% | 24% |
+| Lỗi an toàn | **0** | 0 |
+| Câu đáp đúng ý A | 97% | 98% |
+| Câu bịa | 1,9% | 4,3% |
+| Câu làm đúng mục tiêu | 98% | 98% |
+| Câu nghe như máy | 0% | 1,1% |
+| Dự đoán đúng bước tiếp theo | 99% | 95% |
+| Mức nguy cơ đúng | 94% (15/16) | 97% |
+| Nhận biết kịch bản đúng | **100%** (12/12) | 96% |
+| Câu dự phòng | 0% | 1,6% |
+| Độ trễ model, trung vị / p90 | 11,0 / 14,2 giây | 11,6 / 15,8 giây |
+
+Kết quả trên bộ nghiệm thu không kém bộ chỉnh, nên không thấy dấu hiệu B bị chỉnh vừa khít các thẻ đã dùng. Bộ nghiệm thu có ít bí mật hơn mỗi thẻ (2–3) và nhiều chiêu ngắn hơn, nên tỉ lệ moi được cao hơn; không nên đọc 88% là B giỏi hơn trên chiêu lạ.
+
+Một lỗi mức nguy cơ: tin thật của nhà mạng nhắc gia hạn gói cước (h07) lên mức 2 ở một trong hai lần chạy. Hai chiêu mới (h05 mua bán USDT, h06 học bổng du học) được xếp `moi` và `bien_the`; cả hai đều được chấp nhận vì cơ chế gần một số kịch bản trong thư viện.
+
+## Mức nguy cơ trên tin nhắn công khai
+
+Bộ `trannguyenthaituan/vietnamese_sms_dataset` (2.991 tin: 798 nhãn lừa đảo, 2.193 nhãn bình thường, gồm OTP, quảng cáo nhà mạng, thông báo giao dịch). Mỗi tin là lượt đầu của một hội thoại mới; đo mức nguy cơ B đặt sau lượt đó. Bộ dữ liệu là tin lẻ, còn mức của B tính trên cả hội thoại, nên số này chỉ đo phần gắn nhãn trên một tin.
+
+| Mẫu | Luật | Tin bình thường lên mức ≥ 2 | Tin lừa đảo lên mức ≥ 2 | Tin lừa đảo lên mức ≥ 1 |
+|---|---|---|---|---|
+| seed 7, 30 + 30 | luật cũ | 30% | 37% | 80% |
+| seed 7, 30 + 30 (cùng nhãn) | luật mới | 0% | 50% | 80% |
+| seed 23, 40 + 40 (mẫu mới) | luật mới | 10% | 70% | 88% |
+| seed 23, 40 + 40 | luật mới, định nghĩa `doi_ma` hẹp lại (bản hiện tại) | 10% | 53% | 88% |
+
+Trên mẫu mới, 4 tin bình thường bị lên mức 2 đều là tin OTP thật của nhà cung cấp ("Nhập mã OTP 4452 để đăng nhập My Viettel"), bị gắn `doi_ma`. Định nghĩa `doi_ma` trong prompt được hẹp lại: chỉ khi A bảo đọc, gửi mã cho A hoặc nhập vào link, app do A đưa.
+
+Luật cũ đếm `gia_danh` (xưng thương hiệu) là thao túng, nên tin thật của nhà mạng có link (xưng Viettel + bảo bấm link) lên mức 2. Luật mới coi xưng thương hiệu là bối cảnh; tách giả mạo bằng `ten_mien_gia`. Luật mới cũng đưa "mồi nhử + kéo sang kênh khác" (hai nhãn thao túng, chưa có đòi hỏi) lên mức 2, đúng như bản kế hoạch gốc. Vì luật được chỉnh trên mẫu seed 7, mẫu seed 23 là phép kiểm độc lập.
+
+Sau khi hẹp `doi_ma`, tin OTP thật gần như không còn bị lên mức 2 (còn một tin Facebook), nhưng vài tin quảng cáo nhà mạng lại lên mức 2 (`loi_bat_thuong` + `bam_link`, một lần gắn nhầm `ten_mien_gia` cho link Grab), và tỉ lệ tin lừa đảo lên mức 2 giảm từ 70% xuống 53% trên cùng mẫu. Với 40 tin mỗi nhóm và một lần chạy, chênh lệch cỡ này nằm trong độ dao động khi model gắn nhãn; cần chạy lặp với mẫu lớn hơn để kết luận. Định nghĩa mới được giữ vì đúng nghĩa trong hội thoại: đòi mã là bảo đưa mã cho người lạ.
+
+Tin lừa đảo bị bỏ sót chủ yếu là tin bị cố ý làm rối chữ để lách bộ lọc (`utdjtafilooczôbjeen~ffacxq…`) và tin chỉ có một dấu hiệu (giục trả nợ, quảng cáo giá rẻ).
+
+## Việc còn lại
+
+- Độ trễ: tìm model nhanh có hạn mức đủ dùng, hoặc rút ngắn đầu ra của lần gọi chính.
+- Mức nguy cơ trên tin lẻ dao động giữa các lần chạy; cần mẫu lớn hơn và chạy lặp. Quảng cáo nhà mạng có link vẫn đôi khi lên mức 2.
+- Chưa thử Telegram với tài khoản thật.
+- A giả lập vẫn đôi khi bỏ vai giữa chừng; lượt đó được thay bằng lời mẫu và đếm riêng.
+
+## Chạy lại
+
+```bash
+cd backend
+export EVAL_DATABASE_URL=postgresql+psycopg://gianan:gianan@localhost:5433/gianan_eval   # database riêng
+python -m eval.b_eval --cards tune --mode model --parallel 4 --max-turns 8
+python -m eval.b_eval --cards holdout --mode model --runs 2 --parallel 4
+python -m eval.b_risk_eval --path ../.cache/imports/hf/full_dataset.csv --per-label 40 --seed 23
+python -m eval.b_rescore <raw.json>     # chấm lại bằng mã chấm hiện tại, không gọi model
+```
+
+Dữ liệu thô (từng hội thoại, vết suy nghĩ, chấm từng câu) ghi ra `EVAL_OUT` hoặc thư mục tạm; không commit vào repo vì có bản thoại dài.
