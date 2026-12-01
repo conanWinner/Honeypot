@@ -4,6 +4,7 @@ import type { ShellState } from '../components/Shell'
 import { Banner, Button } from '../components/ui'
 import { api, ApiError } from '../lib/api'
 import { cn } from '../lib/utils'
+import { clearAdminToken, getAdminToken, setAdminToken } from '../lib/adminToken'
 
 const tabs = [
   { to: '/phan-tich/hoi-thoai', label: 'Hội thoại' },
@@ -24,6 +25,11 @@ function OperatorAccess({ children }: { children: ReactNode }) {
   useEffect(() => {
     api('/api/moderation').then(() => setAllowed(true)).catch((reason: unknown) => {
       if (!(reason instanceof ApiError && reason.status === 401)) setError('Không kiểm tra được quyền truy cập. Thử lại sau.')
+      else if (getAdminToken()) {
+        // A stale code or a mistyped unlock link: forget it so the form is the only way in.
+        clearAdminToken()
+        setError('Mã đã lưu hoặc mã trong link không đúng. Nhập lại mã quản trị.')
+      }
     }).finally(() => setChecking(false))
   }, [])
 
@@ -32,7 +38,7 @@ function OperatorAccess({ children }: { children: ReactNode }) {
     setError('')
     try {
       await api('/api/moderation', { headers: { 'X-Admin-Token': token } })
-      sessionStorage.setItem('gianan-admin', token)
+      setAdminToken(token)
       setAllowed(true)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Không mở được phòng phân tích.')
@@ -41,7 +47,7 @@ function OperatorAccess({ children }: { children: ReactNode }) {
     }
   }
 
-  if (allowed) return <><div className="flex justify-end"><Button size="sm" variant="ghost" onClick={() => { sessionStorage.removeItem('gianan-admin'); window.location.reload() }}>Khóa phòng phân tích</Button></div>{children}</>
+  if (allowed) return <><div className="flex justify-end"><Button size="sm" variant="ghost" onClick={() => { clearAdminToken(); window.location.reload() }}>Khóa phòng phân tích</Button></div>{children}</>
   return (
     <section className="dossier mx-auto max-w-lg rounded-3xl p-6">
       <h2 className="font-display text-2xl">Mở phòng phân tích</h2>

@@ -18,3 +18,7 @@ dist-ssr/
 .vscode/
 .cache/
 **/.cache/
+*.swp
+*.swo
+.env.*
+!.env.example

@@ -1,3 +1,5 @@
+import { getAdminToken } from './adminToken'
+
 export class ApiError extends Error {
   status: number
   constructor(status: number, message: string) {
@@ -9,7 +11,7 @@ export class ApiError extends Error {
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers)
   headers.set('Content-Type', 'application/json')
-  const token = sessionStorage.getItem('gianan-admin')
+  const token = getAdminToken()
   if (token && path.startsWith('/api/') && !headers.has('X-Admin-Token')) headers.set('X-Admin-Token', token)
   const response = await fetch(path, {
     ...init,

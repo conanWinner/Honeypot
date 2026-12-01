@@ -27,6 +27,8 @@ Một terminal: `uvicorn app.main:app --app-dir backend --port 8091`, với `DAT
 
 ## Demo giám khảo
 
+Gửi giám khảo `https://<tên miền>/phan-tich/demo?ma=<ADMIN_TOKEN>`. Bấm một lần là phòng phân tích mở khóa và nhớ mã trong trình duyệt đó; mã bị xóa khỏi thanh địa chỉ ngay. Link sai mã thì web quên mã và hiện ô nhập. Mã vẫn nằm trong log truy cập của nginx, nên đổi `ADMIN_TOKEN` sau đợt chấm.
+
 Mở `/phan-tich/demo`. Trang có chín kịch bản: năm chiêu chưa có trong thư viện và bốn chiêu đã có. Phần «Vòng chiêu mới, năm bước» dẫn đi từ chat, trích xuất, duyệt, cho tới lúc người dùng thấy cảnh báo. Nút «Đặt lại dữ liệu demo» xóa hội thoại demo và kịch bản trích từ chúng. Lời dẫn từng phút nằm ở [kich-ban-demo.md](kich-ban-demo.md).
 
 Bật **Luận giải của agent** trong phòng hội thoại để xem JSON của phân tích, kế hoạch và lớp an toàn từng lượt. Banner khóa model và embedding chỉ hiện trong Phòng phân tích.
