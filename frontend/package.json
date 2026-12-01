@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "e2e": "node e2e/demo.mjs"
+    "e2e": "node e2e/demo.mjs",
+    "build": "node e2e/check-config.mjs"
   },
   "devDependencies": {
     "playwright": "1.49.1"
