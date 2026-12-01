@@ -79,6 +79,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             from app.agentb.personas import seed_personas
 
             seed_personas(session)
+            from app.agentb.library import fill_new_columns
+
+            fill_new_columns(session)
             from app.services.training import purge_old_sessions
 
             purge_old_sessions(session)

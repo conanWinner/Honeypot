@@ -335,6 +335,9 @@ def main() -> None:
     with factory() as session:
         seed(session)
         seed_personas(session)
+        from app.agentb.library import fill_new_columns
+
+        fill_new_columns(session)
         session.commit()
     # Telegram owns the pending queue; update IDs can restart lower after a week.
     offset = 0

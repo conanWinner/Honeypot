@@ -17,7 +17,7 @@ log = logging.getLogger("gianan.match")
 
 
 def script_blob(script: Script) -> str:
-    parts = [script.title or "", script.summary or "", script.brand or "", script.category or ""]
+    parts = [script.title or "", script.summary or "", script.brand or "", script.category or "", getattr(script, "description", "") or "", getattr(script, "script", "") or ""]
     parts.extend(script.hooks or [])
     parts.extend(script.red_flags or [])
     for step in script.steps or []:
