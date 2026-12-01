@@ -83,7 +83,11 @@ class Draft:
 
 
 _ANALYSIS_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="b-analysis")
-REPLY_ONLY = "Lượt này CHỈ trả về muc_tieu, tra_loi, tu_nhan, goi_toi_la. Phần phân tích (hanh_vi, thong_tin_moi, du_doan) do bước khác làm."
+REPLY_ONLY = (
+    "Lượt này CHỈ trả về suy_nghi, muc_tieu, tra_loi, tu_nhan, goi_toi_la. Phần phân tích (hanh_vi, thong_tin_moi, du_doan) do bước khác làm.\n"
+    "suy_nghi viết TRƯỚC, tối đa 25 chữ: A vừa làm gì, A sắp đòi gì, thứ đáng moi nhất lúc này là gì (thường là thứ A vừa nhắc tới). "
+    "Rồi chọn muc_tieu theo đó. tu_nhien chỉ khi chưa có gì để moi."
+)
 ANALYSIS_ONLY = "Lượt này KHÔNG viết câu trả lời. CHỈ trả về hanh_vi, rut_nhan, thong_tin_moi, du_doan cho tin_moi_cua_A."
 
 

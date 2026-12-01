@@ -54,8 +54,10 @@ class BTurn(BaseModel):
 
 
 class BReply(BaseModel):
-    """The fast call: the goal and the reply, decided together."""
+    """The fast call: the goal and the reply, decided together. suy_nghi comes first on purpose:
+    a short thought before the reply keeps B probing (without it B turned passive, eval 02/12/2026)."""
 
+    suy_nghi: str = ""
     muc_tieu: str = "tu_nhien"
     tra_loi: str = ""
     tu_nhan: list[str] = Field(default_factory=list)
