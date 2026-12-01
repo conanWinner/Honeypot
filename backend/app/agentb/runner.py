@@ -125,8 +125,10 @@ class Runner:
         deadline = started + float(self.settings.b_deadline_s)
         redrafted = False
         session = self.factory()
+        drafted_at = time.monotonic()
         try:
             while True:
+                drafted_at = time.monotonic()
                 chat = session.get(Chat, chat_id)
                 if chat is None or chat.status != "active":
                     return False
@@ -149,6 +151,8 @@ class Runner:
                 break
             chat = session.get(Chat, chat_id)
             pause = typing_seconds("\n".join(m.content for m in waiting if m.id in set(draft.a_ids)), draft.parts, chat.persona_snapshot, float(self.settings.b_typing_scale))
+            # A person reads and types while B "thinks": model time counts towards the pause.
+            pause = max(0.0, pause - (time.monotonic() - drafted_at))
             pause = min(pause, max(0.0, deadline - time.monotonic() - 0.5))
             if pause > 0:
                 time.sleep(pause)

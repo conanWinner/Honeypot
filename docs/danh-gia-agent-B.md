@@ -69,7 +69,9 @@ Một lỗi mức nguy cơ: tin thật của nhà mạng nhắc gia hạn gói c
 
 ## Độ trễ
 
-Mục tiêu trong kế hoạch là độ trễ model ≤ 7 giây. **Chưa đạt**: trung vị 11–12 giây trong các lần đo (gồm cả lần gọi kiểm an toàn và lần viết lại khi vi phạm luật).
+Mục tiêu trong kế hoạch: độ trễ model ≤ 7 giây.
+
+### Tuyến model
 
 Đã thử (02/12/2026, cùng một ngữ cảnh thật):
 
@@ -83,7 +85,30 @@ Mục tiêu trong kế hoạch là độ trễ model ≤ 7 giây. **Chưa đạt
 | `openai/gpt-4.1-mini`, `openai/gpt-5.4-mini` | 2–6 giây | router báo sai khóa (401) |
 | `nvidia/deepseek-v4-flash` | khoảng 2 giây | model đã gỡ (410) |
 
-Kết luận: model và prompt đủ nhanh khi có tuyến còn hạn mức (khoảng 2 giây), nhưng tuyến duy nhất ổn định lúc đo là `cx/`. Đổi tuyến bằng biến `B_MODEL` (dự phòng `B_MODEL_FALLBACK`), không cần sửa mã. Thời gian người dùng thật chờ còn cộng thêm thời gian gom tin (khoảng 4 giây) và nhịp gõ giả lập; với chat thật, tổng 15–25 giây vẫn giống người trả lời.
+`reasoning_effort` (low, minimal, none) không đổi thời gian. Thời gian tỉ lệ với độ dài đầu ra (khoảng 45 token/giây). Rút ngắn đầu ra và ngữ cảnh chỉ giảm p90 (11,4 → 10,1 giây), trung vị gần như giữ nguyên.
+
+### Tách câu trả lời khỏi phân tích
+
+Thử thêm một cách: lần gọi câu trả lời chỉ trả `suy_nghi` (tối đa 25 chữ), `muc_tieu`, `tra_loi`; phần phân tích (nhãn hành vi, thông tin mới, dự đoán) chạy song song và được gộp khi ghi. Không có `suy_nghi` thì B trở nên thụ động (mục tiêu "tự nhiên" tăng, hội thoại ngắn lại).
+
+So sánh cùng lúc, cùng A giả lập, trên 37 thẻ (02/12/2026):
+
+| | Tách đôi (`B_SPLIT_ANALYSIS=true`) | Một lần gọi (mặc định) |
+|---|---|---|
+| Bí mật B ghi lại, bộ chỉnh / nghiệm thu | 52% / 53% | **62% / 58%** |
+| Câu đáp đúng ý, bộ chỉnh | 92% | **97%** |
+| Câu bịa, bộ chỉnh | 5,3% | **2,2%** |
+| Nhận biết kịch bản, bộ chỉnh | 88% | **96%** |
+| Lỗi an toàn | 0 | 0 |
+| Độ trễ model, trung vị / p90 (bộ chỉnh) | **6,0 / 9,6 giây** | 8,8 / 12,4 giây |
+
+Chọn **một lần gọi làm mặc định**: B moi thêm khoảng 10 điểm và mạch lạc hơn, đánh đổi khoảng 3 giây. Người dùng không thấy phần chênh này: bộ chạy tính thời gian model vào nhịp đọc và gõ giả lập của người thật (thường 5–15 giây), nên thời gian chờ thực tế không tăng khi model chạy ngắn hơn nhịp gõ. Ai cần trung vị dưới 7 giây thì đặt `B_SPLIT_ANALYSIS=true`.
+
+**Kết luận về mục tiêu ≤ 7 giây:** đạt ở chế độ tách đôi (trung vị 6,0 giây), chưa đạt ở chế độ mặc định (8,8 giây). Có tuyến nhanh còn hạn mức (ví dụ `trollllm/gpt-6-luna`, khoảng 2 giây) thì đặt `B_MODEL` để đạt ở cả hai chế độ.
+
+### A giả lập theo luật
+
+Từ lần so sánh trên, khi mọi model đều từ chối đóng A, A trả lời theo luật dựa trên thẻ: lộ bí mật đúng loại B vừa hỏi, nếu không thì giục tiếp (`sim.rule_line`). Trước đó các cuộc này kết thúc sớm, làm số đo dao động rất mạnh giữa các lần chạy (cùng bộ nghiệm thu: 88%, 52%, 65%, 43%). So sánh trong bảng trên chỉ có giá trị giữa hai cột chạy cùng lúc; không so trực tiếp với bảng bản 2 ở trên.
 
 ### Lần đo bản 3 (bỏ)
 

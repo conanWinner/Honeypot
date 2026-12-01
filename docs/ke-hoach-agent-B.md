@@ -11,7 +11,7 @@
 | Đợt | Trạng thái | Ghi chú |
 |---|---|---|
 | 1. Đo bản cũ | Xong | 29 thẻ (25 demo + 4 không lừa đảo), A giả lập phản ứng, model chấm khác model của B |
-| 2. Lần gọi chính | Xong, giữ | Thắng bản cũ ở hầu hết chỉ số; xem bảng so sánh |
+| 2. Lần gọi chính | Xong, giữ | Thắng bản cũ ở hầu hết chỉ số. Có thêm chế độ tách câu trả lời và phân tích (`B_SPLIT_ANALYSIS`) để đạt ≤ 7 giây, đánh đổi chất lượng |
 | 3. Gom tin, Telegram | Xong phần mã và kiểm giả lập | Chưa thử với tài khoản Telegram thật |
 | 4. Lưu trữ, màn hình demo | Xong | `backend/app/static/demo.html`, e2e Playwright |
 | 5. Thu thập kịch bản | Xong | Quyền dùng dữ liệu, che dữ liệu, hai bước |

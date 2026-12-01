@@ -430,7 +430,7 @@ def test_reply_does_not_wait_for_analysis(app, factory, monkeypatch):
         receive(session, chat, "Bà phải chuyển tiền gấp")
         session.commit()
         started = time.monotonic()
-        draft = draft_turn(session, chat, Fast(), app.state.settings)
+        draft = draft_turn(session, chat, Fast(), app.state.settings.model_copy(update={"b_split_analysis": True}))
         assert time.monotonic() - started < 1.0, "reply must not wait for the analysis"
         assert draft.labels == []
         commit_turn(session, chat, draft)
@@ -458,3 +458,29 @@ def test_rule_based_scammer_answers_what_b_asked():
     line = rule_line(card, [{"ai": "A", "noi": "Tôi là thiếu tá"}, {"ai": "B", "noi": "Cháu cho cô số tài khoản nhé"}])
     assert "0451000328765" in line
     assert rule_line(card, [{"ai": "A", "noi": "x"}, {"ai": "B", "noi": "ừ cô nghe"}])
+
+
+def test_model_time_counts_towards_typing_pause(app, factory, fast_settings, monkeypatch):
+    import app.agentb.runner as runner_mod
+
+    real = runner_mod.draft_turn
+
+    def slow(session, chat, provider, settings):
+        time.sleep(1.0)
+        return real(session, chat, provider, settings)
+
+    monkeypatch.setattr(runner_mod, "draft_turn", slow)
+    monkeypatch.setattr(runner_mod, "typing_seconds", lambda *a, **k: 1.2)
+    runner = Runner(factory, app.state.provider, fast_settings)
+    with factory() as session:
+        chat = create_chat(session, app.state.provider)
+        receive(session, chat, "Alo chị ơi")
+        session.commit()
+        chat_id = chat.id
+    started = time.monotonic()
+    runner.notify(chat_id)
+    time.sleep(0.4)
+    while runner.busy(chat_id) and time.monotonic() - started < 8:
+        time.sleep(0.05)
+    # quiet 0.3 + model 1.0 + remaining pause 0.2, not quiet + model + full 1.2 pause.
+    assert time.monotonic() - started < 2.4
