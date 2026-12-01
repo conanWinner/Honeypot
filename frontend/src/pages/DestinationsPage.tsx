@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Banner, Button } from '../components/ui'
 import { api, type ReceivingAccount } from '../lib/api'
+import { getAdminToken } from '../lib/adminToken'
 
 type Payload = { items: ReceivingAccount[]; total: number; confirmed: number }
 
@@ -12,7 +13,7 @@ export function DestinationsPage() {
 
   async function download() {
     try {
-      const response = await fetch('/api/intel/destinations?format=csv', { headers: { 'X-Admin-Token': sessionStorage.getItem('gianan-admin') ?? '' } })
+      const response = await fetch('/api/intel/destinations?format=csv', { headers: { 'X-Admin-Token': getAdminToken() } })
       if (!response.ok) throw new Error('Không tải được CSV. Kiểm tra lại quyền truy cập.')
       const url = URL.createObjectURL(await response.blob())
       const link = document.createElement('a')

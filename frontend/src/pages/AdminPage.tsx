@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Banner, Button } from '../components/ui'
 import { api, ApiError, type Script } from '../lib/api'
+import { getAdminToken, setAdminToken } from '../lib/adminToken'
 
 const RELATION_LABELS: Record<string, string> = {
   new_root: 'Chiêu mới',
@@ -12,7 +13,7 @@ const RELATION_LABELS: Record<string, string> = {
 export function AdminPage() {
   const [items, setItems] = useState<Script[] | null>(null)
   const [error, setError] = useState('')
-  const [token, setToken] = useState(() => sessionStorage.getItem('gianan-admin') ?? '')
+  const [token, setToken] = useState(() => getAdminToken())
   const [notice, setNotice] = useState<{ id: string; title: string; merged?: boolean } | null>(null)
   const [needsToken, setNeedsToken] = useState(false)
 
@@ -97,7 +98,7 @@ export function AdminPage() {
           className="mt-4 flex flex-wrap gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            sessionStorage.setItem('gianan-admin', token)
+            setAdminToken(token)
             void load(token)
           }}
         >

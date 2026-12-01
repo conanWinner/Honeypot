@@ -75,9 +75,21 @@ try {
   assert(requests.some(({ path, authorized }) => path === '/api/intel/destinations' && authorized))
   await page.getByRole('button', { name: 'Khóa phòng phân tích' }).click()
   await page.getByRole('heading', { name: 'Mở phòng phân tích' }).waitFor()
-  assert.equal(await page.evaluate(() => sessionStorage.getItem('gianan-admin')), null)
+  assert.equal(await page.evaluate(() => localStorage.getItem('gianan-admin')), null)
+  // Unlock link: the code is stored, stripped from the address bar and kept after reload.
+  await page.goto(`${base}/phan-tich/kiem-duyet?ma=test-token`)
+  await page.getByRole('button', { name: 'Khóa phòng phân tích' }).waitFor()
+  assert.equal(new URL(page.url()).search, '')
+  await page.reload()
+  await page.getByRole('button', { name: 'Khóa phòng phân tích' }).waitFor()
+  await page.getByRole('button', { name: 'Khóa phòng phân tích' }).click()
+  await page.getByRole('heading', { name: 'Mở phòng phân tích' }).waitFor()
+  // A wrong code in the link is forgotten and the form explains why.
+  await page.goto(`${base}/phan-tich/kiem-duyet?ma=wrong`)
+  await page.getByRole('alert').filter({ hasText: 'mã trong link không đúng' }).waitFor()
+  assert.equal(await page.evaluate(() => localStorage.getItem('gianan-admin')), null)
   assert.deepEqual(errors, [])
-  console.log(`PASS: intro, 390/320px layout, login errors, operator access, private preview, authenticated CSV, logout.\nArtifacts: ${out}`)
+  console.log(`PASS: intro, 390/320px layout, login errors, operator access, private preview, authenticated CSV, logout, unlock link.\nArtifacts: ${out}`)
 } finally {
   await context.close()
 }

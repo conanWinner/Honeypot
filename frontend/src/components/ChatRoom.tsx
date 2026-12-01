@@ -5,6 +5,7 @@ import { api, ApiError, panelFromMessage, type Conversation, type DemoMeta, type
 import { sleep } from '../lib/utils'
 import { CasePanel } from './CasePanel'
 import { Button, Banner } from './ui'
+import { getAdminToken } from '../lib/adminToken'
 
 const DEFAULT_BEATS: [number, string][] = [
   [0, 'Bạn đóng vai kẻ lừa. Gửi câu gợi ý, hoặc tự gõ.'],
@@ -136,7 +137,7 @@ export function ChatRoom({ id }: { id: string }) {
   async function approve() {
     if (!extracted) return
     setError('')
-    const token = sessionStorage.getItem('gianan-admin') ?? ''
+    const token = getAdminToken()
     try {
       const script = await api<Script>(`/api/moderation/${extracted.script.id}/approve`, {
         method: 'POST',

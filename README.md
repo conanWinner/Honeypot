@@ -149,7 +149,7 @@ Agent không được nhận chuyển tiền, nhận đã cài phần mềm, hay
 
 Trong luyện tập, Sim chỉ được viết số và đường dẫn bằng placeholder: `[SỐ_GIẢ]`, `[STK_GIẢ]`, `[NGÂN_HÀNG]`, `[LINK_GIẢ]`, `[VÍ_GIẢ]`, `[ID_GIẢ]`, `[APP_GIẢ]`, `[TÊN_GIẢ]`. Lời người chơi được che bằng `[ĐÃ CHE]` trước khi lưu. Phiên luyện không ghi vào thư viện và không tạo chỉ dấu.
 
-Khi đặt `ADMIN_TOKEN`, API tạo/đọc/nhắn/trích hội thoại, hồ sơ, đồ thị, nơi nhận tiền, demo và kiểm duyệt đều cần header `X-Admin-Token`. Phòng phân tích có màn hình nhập mã và nút khóa lại; CSV cũng dùng header này. Để trống thì cửa demo mở, cần đặt mã trước khi đưa lên mạng.
+Khi đặt `ADMIN_TOKEN`, API tạo/đọc/nhắn/trích hội thoại, hồ sơ, đồ thị, nơi nhận tiền, demo và kiểm duyệt đều cần header `X-Admin-Token`. Phòng phân tích có màn hình nhập mã và nút khóa lại; CSV cũng dùng header này. Trình duyệt nhớ mã cho tới khi bấm «Khóa phòng phân tích». Gửi giám khảo link `/phan-tich/demo?ma=<ADMIN_TOKEN>` để mở khóa không cần gõ: web lưu mã rồi xóa nó khỏi thanh địa chỉ. Ai có link đều vào được, nên đổi mã sau đợt chấm. Để trống thì cửa demo mở, cần đặt mã trước khi đưa lên mạng.
 
 Yêu cầu POST không kèm mã quản trị bị giới hạn theo IP: 10 lượt/phút và 200 lượt/ngày cho các lệnh gọi LLM (kiểm tra tin, chat, trích xuất, luyện tập), 60 lượt/phút cho lệnh khác, cộng trần 3.000 lượt gọi LLM/ngày cho cả hệ thống. Vượt thì trả 429 kèm `Retry-After`. Bộ đếm nằm trong bộ nhớ, khởi động lại là về 0. CORS mặc định tắt vì web và API cùng một origin qua nginx. Mã chung chỉ dành cho người vận hành, chưa thay thế đăng nhập và phân quyền từng người dùng.
 

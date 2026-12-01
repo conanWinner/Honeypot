@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ChatRoom } from '../components/ChatRoom'
 import { Banner, Button } from '../components/ui'
 import { api, type Conversation, type DemoMeta } from '../lib/api'
+import { getAdminToken } from '../lib/adminToken'
 
 const LOOP = [
   ['Chat', 'Chọn một chiêu mới bên dưới. Bạn đóng vai kẻ lừa, bấm «Tự đi nốt các câu gợi ý». Buồng lái báo «Chưa khớp kịch bản nào» — agent không biết trước chiêu này.'],
@@ -61,7 +62,7 @@ export function DemoPage() {
     setBusy(true)
     setError('')
     try {
-      const token = sessionStorage.getItem('gianan-admin') ?? ''
+      const token = getAdminToken()
       const result = await api<{ conversations: number; scripts: number }>('/api/demo/reset', {
         method: 'POST',
         headers: token ? { 'X-Admin-Token': token } : undefined,
