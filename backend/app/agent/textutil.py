@@ -21,6 +21,21 @@ def fold(text: str) -> str:
     return text
 
 
+_CODE_LABEL = (r"(?:otp|(?:mã|ma)\s+(?:otp|xác\s+thực|xac\s+thuc|xác\s+minh|xac\s+minh|"
+               r"đăng\s+nhập|dang\s+nhap)|verification\s+code|one[- ]time\s+(?:password|code))")
+_CODE_NUMBER = r"(?<!\d)\d(?:[ \t-]?\d){3,7}(?![ \t-]?\d)"
+_CODE_AFTER = re.compile(
+    rf"(\b{_CODE_LABEL}\b(?:\s+(?:của bạn|cua ban|của quý khách|cua quy khach|"
+    rf"your|là|la|is)){{0,3}}[\s:=#-]*){_CODE_NUMBER}", re.I)
+_CODE_BEFORE = re.compile(
+    rf"{_CODE_NUMBER}(?=\s+(?:is your|là|la)\s+{_CODE_LABEL}\b)", re.I)
+
+
+def mask_labeled_otp(text: str) -> str:
+    """Keep the request and its context while removing explicitly labeled numeric codes."""
+    return _CODE_BEFORE.sub("[ĐÃ CHE]", _CODE_AFTER.sub(r"\1[ĐÃ CHE]", text))
+
+
 def tokenize(text: str) -> set[str]:
     raw = fold(_PUNCT.sub(" ", text or ""))
     stop = {fold(word) for word in _STOP_RAW}

@@ -16,6 +16,7 @@ class MatchSnap(BaseModel):
 class AgentState(BaseModel):
     persona_slug: str
     channel: str = "web"
+    external_source: str = ""
     turn_index: int = 0
     memory: list[str] = Field(default_factory=list)
     goals_used: list[str] = Field(default_factory=list)

@@ -1,7 +1,7 @@
 """Telegram adapter.
 
-Phase 2 will attach Telethon and run MTProto on the user's own account.
-This phase only normalizes an already-decoded message so the agent does not change.
+Normalizes an already-decoded message so the agent does not change. The opt-in
+private Bot API transport lives in scripts.telegram_bot; this adapter alone sends nothing.
 """
 
 from app.channels.base import ChannelAdapter, InboundMessage
@@ -22,7 +22,7 @@ class TelegramChannel(ChannelAdapter):
         )
 
     def render(self, text: str) -> dict:
-        return {"channel": self.name, "text": text, "transport": "pending-telethon"}
+        return {"channel": self.name, "text": text, "transport": "adapter-only"}
 
     def connect_userbot(self) -> None:
         raise NotImplementedError(

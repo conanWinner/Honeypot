@@ -4,6 +4,7 @@ __pycache__/
 .pytest_cache/
 *.pyc
 .env
+.local/
 node_modules/
 dist/
 .DS_Store

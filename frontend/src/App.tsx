@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { Shell } from './components/Shell'
 import { AdminPage } from './pages/AdminPage'
+import { AboutPage } from './pages/AboutPage'
 import { AnalystLayout, ArchitecturePage, SystemStatusPage } from './pages/AnalystLayout'
 import { ChatPage } from './pages/ChatPage'
 import { DebriefPage } from './pages/DebriefPage'
@@ -33,6 +34,7 @@ export default function App() {
     <Routes>
       <Route element={<Shell />}>
         <Route index element={<HomePage />} />
+        <Route path="gioi-thieu" element={<AboutPage />} />
         <Route path="luyen-tap" element={<TrainingHubPage />} />
         <Route path="luyen-tap/trac-nghiem" element={<QuizPage />} />
         <Route path="luyen-tap/:sessionId/ket-qua" element={<DebriefPage />} />
@@ -51,6 +53,7 @@ export default function App() {
           <Route path="noi-nhan-tien" element={<DestinationsPage />} />
           <Route path="ho-so/:id" element={<DossierPage />} />
           <Route path="kiem-duyet" element={<AdminPage />} />
+          <Route path="kiem-duyet/:id" element={<ScriptPage preview />} />
           <Route path="demo" element={<DemoPage />} />
         </Route>
         <Route path="kiem-tra" element={<Navigate to="/" replace />} />

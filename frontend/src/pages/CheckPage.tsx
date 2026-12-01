@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CheckResult } from '../components/CheckResult'
 import { Banner, Button } from '../components/ui'
@@ -19,30 +19,43 @@ export function CheckPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  const revision = useRef(0)
+  function invalidate() {
+    revision.current++
+    setResult(null)
+    setError('')
+    setBusy(false)
+  }
+
   async function run(value = text) {
+    const current = ++revision.current
     setBusy(true)
     setError('')
     setResult(null)
     try {
-      setResult(await api<CheckResultData>('/api/check', { method: 'POST', body: JSON.stringify({ text: value }) }))
+      const checked = await api<CheckResultData>('/api/check', { method: 'POST', body: JSON.stringify({ text: value }) })
+      if (current === revision.current) setResult(checked)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Không kiểm tra được.')
+      if (current === revision.current) setError(reason instanceof Error ? reason.message : 'Không kiểm tra được.')
     } finally {
-      setBusy(false)
+      if (current === revision.current) setBusy(false)
     }
   }
 
   async function handoff() {
+    const current = revision.current
     setBusy(true)
     try {
       const personas = await api<Persona[]>('/api/personas')
       const persona = personas.find((item) => item.id === 'ba-nam') ?? personas[0]
+      if (current !== revision.current) return
       const created = await api<{ conversation: { id: string } }>('/api/check/handoff', {
         method: 'POST',
         body: JSON.stringify({ text, persona_id: persona.id, channel: 'web' }),
       })
-      navigate(`/phan-tich/hoi-thoai/${created.conversation.id}`)
+      if (current === revision.current) navigate(`/phan-tich/hoi-thoai/${created.conversation.id}`)
     } catch (reason) {
+      if (current !== revision.current) return
       setError(reason instanceof Error ? reason.message : 'Không giao được cho Honeypot.')
       setBusy(false)
     }
@@ -56,6 +69,7 @@ export function CheckPage() {
         <p className="mt-2 text-sm leading-6 text-ink-soft">
           Dán tin nhắn, số, hoặc đường dẫn. Honeypot đối chiếu kho kịch bản. Nếu muốn, giao cuộc thoại cho Honeypot đóng vai nạn nhân.
         </p>
+        <p className="mt-2 text-xs leading-6 text-ink-soft">Bản web hiện tại: chức năng giao cho agent dành cho người vận hành có mã truy cập. Tích hợp gọi bot từ ứng dụng nhắn tin đang được lên kế hoạch.</p>
         <div className="mt-4 flex flex-wrap gap-2">
           {samples.map((sample) => (
             <button
@@ -72,8 +86,9 @@ export function CheckPage() {
           ))}
         </div>
         <textarea
+            aria-label="Nội dung cần kiểm tra"
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => { invalidate(); setText(event.target.value) }}
           rows={8}
           className="mt-4 w-full rounded-3xl border border-line bg-card p-4 text-sm outline-none focus:border-ink"
           placeholder="Dán tin nhắn vào đây"

@@ -7,12 +7,13 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers)
+  headers.set('Content-Type', 'application/json')
+  const token = sessionStorage.getItem('gianan-admin')
+  if (token && path.startsWith('/api/') && !headers.has('X-Admin-Token')) headers.set('X-Admin-Token', token)
   const response = await fetch(path, {
     ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(init?.headers || {}),
-    },
+    headers,
   })
   const text = await response.text()
   let body: { detail?: unknown } = {}
@@ -321,6 +322,7 @@ export type QuizQuestion = {
 }
 
 export type CheckResult = {
+  degraded?: boolean
   risk: string
   risk_label: string
   is_scam?: boolean

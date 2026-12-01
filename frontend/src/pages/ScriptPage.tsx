@@ -6,7 +6,7 @@ import { WarningCard } from '../components/WarningCard'
 import { api, type Script } from '../lib/api'
 import { formatDay } from '../lib/utils'
 
-export function ScriptPage() {
+export function ScriptPage({ preview = false }: { preview?: boolean }) {
   const { id } = useParams()
   const [script, setScript] = useState<Script | null>(null)
   const [error, setError] = useState('')
@@ -16,10 +16,10 @@ export function ScriptPage() {
   useEffect(() => {
     if (!id) return
     setScript(null)
-    api<Script>(`/api/scripts/${id}`)
+    api<Script>(`/api/${preview ? 'moderation' : 'scripts'}/${id}`)
       .then(setScript)
       .catch((reason: Error) => setError(reason.message))
-  }, [id])
+  }, [id, preview])
 
   async function download() {
     if (!cardRef.current || !script) return

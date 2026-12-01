@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -93,6 +93,44 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
+
+
+class TelegramInbox(Base):
+    __tablename__ = "telegram_inboxes"
+
+    chat_id: Mapped[str] = mapped_column(String(24), primary_key=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    consent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    conversation_id: Mapped[str | None] = mapped_column(ForeignKey("conversations.id"), nullable=True)
+
+
+class TelegramBusinessChat(Base):
+    __tablename__ = "telegram_business_chats"
+
+    connection_id: Mapped[str] = mapped_column(String(256), primary_key=True)
+    peer_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(BigInteger)
+    active: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_update: Mapped[int] = mapped_column(BigInteger)
+    conversation_id: Mapped[str | None] = mapped_column(ForeignKey("conversations.id"), nullable=True)
+
+
+class TelegramBusinessReceipt(Base):
+    __tablename__ = "telegram_business_receipts"
+
+    connection_id: Mapped[str] = mapped_column(String(256), primary_key=True)
+    peer_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    message_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+
+
+class TelegramDelivery(Base):
+    __tablename__ = "telegram_deliveries"
+
+    update_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    chat_id: Mapped[str] = mapped_column(String(24))
+    reply: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(16), default="notice")
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
 
 
 class TrainingSession(Base):

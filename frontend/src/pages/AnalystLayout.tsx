@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { NavLink, Outlet, useOutletContext } from 'react-router-dom'
 import type { ShellState } from '../components/Shell'
-import { Banner } from '../components/ui'
-import { api } from '../lib/api'
+import { Banner, Button } from '../components/ui'
+import { api, ApiError } from '../lib/api'
 import { cn } from '../lib/utils'
 
 const tabs = [
@@ -14,6 +14,47 @@ const tabs = [
   { to: '/phan-tich', label: 'Trạng thái hệ thống', end: true },
   { to: '/phan-tich/kien-truc', label: 'Kiến trúc agent' },
 ]
+
+function OperatorAccess({ children }: { children: ReactNode }) {
+  const [allowed, setAllowed] = useState(false)
+  const [checking, setChecking] = useState(true)
+  const [token, setToken] = useState('')
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    api('/api/moderation').then(() => setAllowed(true)).catch((reason: unknown) => {
+      if (!(reason instanceof ApiError && reason.status === 401)) setError('Không kiểm tra được quyền truy cập. Thử lại sau.')
+    }).finally(() => setChecking(false))
+  }, [])
+
+  async function unlock() {
+    setChecking(true)
+    setError('')
+    try {
+      await api('/api/moderation', { headers: { 'X-Admin-Token': token } })
+      sessionStorage.setItem('gianan-admin', token)
+      setAllowed(true)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Không mở được phòng phân tích.')
+    } finally {
+      setChecking(false)
+    }
+  }
+
+  if (allowed) return <><div className="flex justify-end"><Button size="sm" variant="ghost" onClick={() => { sessionStorage.removeItem('gianan-admin'); window.location.reload() }}>Khóa phòng phân tích</Button></div>{children}</>
+  return (
+    <section className="dossier mx-auto max-w-lg rounded-3xl p-6">
+      <h2 className="font-display text-2xl">Mở phòng phân tích</h2>
+      <p className="mt-3 text-sm leading-7 text-ink-soft">Hội thoại, hồ sơ và bản chưa duyệt chỉ dành cho người vận hành có mã truy cập.</p>
+      <form className="mt-4 space-y-3" onSubmit={(event) => { event.preventDefault(); void unlock() }}>
+        <label className="block text-sm" htmlFor="operator-token">Mã quản trị</label>
+        <input id="operator-token" type="password" autoComplete="current-password" required value={token} onChange={(event) => setToken(event.target.value)} className="h-11 w-full rounded-xl border border-line bg-card px-3" />
+        <Button type="submit" variant="seal" disabled={checking || !token.trim()}>{checking ? 'Đang kiểm tra…' : 'Mở phòng phân tích'}</Button>
+        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      </form>
+    </section>
+  )
+}
 
 export function AnalystLayout() {
   const state = useOutletContext<ShellState>()
@@ -37,7 +78,7 @@ export function AnalystLayout() {
           </NavLink>
         ))}
       </nav>
-      <Outlet context={state} />
+      {!state.health ? <p className="text-sm text-ink-soft">{state.offline ? 'Chưa nối được máy chủ.' : 'Đang kiểm tra quyền truy cập…'}</p> : state.health.admin_open ? <Outlet context={state} /> : <OperatorAccess><Outlet context={state} /></OperatorAccess>}
     </div>
   )
 }

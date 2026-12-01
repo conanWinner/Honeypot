@@ -10,6 +10,21 @@ export function DestinationsPage() {
   const [error, setError] = useState('')
   const [onlyConfirmed, setOnlyConfirmed] = useState(false)
 
+  async function download() {
+    try {
+      const response = await fetch('/api/intel/destinations?format=csv', { headers: { 'X-Admin-Token': sessionStorage.getItem('gianan-admin') ?? '' } })
+      if (!response.ok) throw new Error('Không tải được CSV. Kiểm tra lại quyền truy cập.')
+      const url = URL.createObjectURL(await response.blob())
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'noi-nhan-tien.csv'
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Không tải được CSV.')
+    }
+  }
+
   useEffect(() => {
     api<Payload>('/api/intel/destinations')
       .then(setData)
@@ -32,9 +47,7 @@ export function DestinationsPage() {
             hiệu của cùng một đường dây.
           </p>
         </div>
-        <Button asChild variant="seal" size="sm">
-          <a href="/api/intel/destinations?format=csv">Tải CSV</a>
-        </Button>
+        <Button variant="seal" size="sm" onClick={() => void download()}>Tải CSV</Button>
       </div>
       <section className="grid gap-3 sm:grid-cols-3">
         {[

@@ -52,7 +52,9 @@ Mặc định lấy từ `backend/app/config.py`. `.env.example` liệt kê các
 | `EMBED_COS_FLOOR` | -1 | Sàn cosine trước khi trộn điểm. `-1` dùng sàn của nhà cung cấp (0.28 với text-embedding-3) |
 | `EMBED_COS_SPAN` | -1 | Bề rộng cosine. Giá trị không dương dùng bề rộng của nhà cung cấp (0.5 với text-embedding-3) |
 | `AGENT_AGGRESSIVENESS` | `normal` | `cautious`, `normal`, hoặc `persistent` |
-| `ADMIN_TOKEN` | trống | Nếu đặt, hàng chờ cần header `X-Admin-Token`. Trống thì cửa demo mở |
+| `ADMIN_TOKEN` | trống | Nếu đặt, toàn bộ API vận hành (hội thoại, hồ sơ, demo, kiểm duyệt, đồ thị và xuất CSV) cần header `X-Admin-Token`. Trống thì cửa demo mở; chưa có phân quyền theo người dùng |
+| `TELEGRAM_BOT_TOKEN` | trống | Token BotFather; chỉ dùng khi chủ động chạy `scripts.telegram_bot`, không tự bật cùng API |
+| `TELEGRAM_ALLOWED_USER_IDS` | trống | Danh sách ID số người thử, phân cách bằng dấu phẩy; bắt buộc với worker. Chỉ chat riêng, xem `telegram-pilot.md` |
 | `DATABASE_URL` | `postgresql+psycopg://gianan:gianan@localhost:5433/gianan` | `postgres://` và `postgresql://` của Render hoặc Railway được đổi sang driver psycopg |
 | `LOG_LEVEL` | `INFO` | Mức log |
 

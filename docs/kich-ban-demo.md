@@ -9,8 +9,8 @@ Mọi số tài khoản, ví và đường dẫn trong demo đều bịa ra. Dan
 1. Chọn cách chạy:
    - **Mô hình thật** (`docker compose up -d --build`): giọng nạn nhân tự nhiên, mỗi lượt khoảng 12 giây.
    - **Mock** (`LLM_PROVIDER=mock docker compose up -d --build`): không cần mạng hay khóa, mỗi lượt dưới 1 giây. Câu trả lời lấy từ mẫu soạn sẵn, nhưng pipeline vẫn là pipeline thật: phân loại, xác nhận số, hồ sơ, vòng chiêu mới. Nên mở sẵn một bản mock để dự phòng khi mạng ở hội trường chập chờn.
-2. Vào `/phan-tich/kiem-duyet`, nhập `ADMIN_TOKEN` một lần. Nút «Duyệt ngay» trong chat và nút «Đặt lại dữ liệu demo» dùng lại mã này.
-3. Ở `/phan-tich/demo`, bấm **Đặt lại dữ liệu demo**, để các chiêu mới vẫn còn là "mới".
+2. Vào `/phan-tich/kiem-duyet`, nhập `ADMIN_TOKEN` cho tab đang dùng.
+3. Chạy bản trình diễn trên cơ sở dữ liệu riêng mới khởi tạo. Nếu tập lại trên cùng dữ liệu, hệ thống có thể nhận ra chiêu đã duyệt ở lần trước.
 4. Mở sẵn ba tab: `/phan-tich/demo`, `/` (Trang chủ), `/phan-tich/noi-nhan-tien`.
 
 ## Lời dẫn và thao tác
@@ -26,7 +26,7 @@ Mọi số tài khoản, ví và đường dẫn trong demo đều bịa ra. Dan
 | 3:15 | Trang chủ | Tải lại | "Người dùng thấy ngay mục Chiêu mới ghi nhận. Ô kiểm tra tin nhắn cũng đã nhận ra chiêu này." Dán thử một tin phạt nguội vào ô kiểm tra. |
 | 4:00 | Chat | Bấm **Xuất hồ sơ** → **In / Lưu PDF** | "Đây là hồ sơ tố giác: nơi nhận tiền nào đã được xác nhận, đường dẫn, dòng thời gian, mã băm chống sửa. Gửi được cho ngân hàng, MoMo hay công an." |
 | 5:00 | Demo | Chạy **Chiêu mới: đổi bằng lái sang mẫu mới** | "Chiêu khác, nạn nhân khác. Nhưng xem tài khoản nhận tiền…" |
-| 6:30 | Nơi nhận tiền | Mở tab | "Cùng một tài khoản đứng sau hai chiêu khác nhau, nên đây là một đường dây. Đây là danh sách MoMo và ngân hàng có thể dùng để khóa ví, tải CSV được." |
+| 6:30 | Nơi nhận tiền | Mở tab | "Cùng một tài khoản đứng sau hai chiêu khác nhau, là đầu mối cần xác minh. Đây là danh sách để người vận hành đối chiếu, tải CSV được." |
 | 7:15 | Demo | Chạy lại **phạt nguội** (tuỳ chọn) | "Lần này hệ thống nhận ra chiêu đã biết, chỉ đề xuất gộp, không tạo bản trùng." |
 
 ## Các kịch bản có sẵn
@@ -53,4 +53,4 @@ Test `backend/tests/test_demo_dossier.py` chạy cả chín kịch bản trên m
 
 - **Router chậm hoặc lỗi:** mỗi vai đổi sang model dự phòng, rồi sang `MODEL_LAST_RESORT`. Nếu vẫn lỗi, persona nói câu giữ chỗ trong vai, cuộc chat không treo.
 - **Duyệt báo "Cần mã quản trị":** nhập `ADMIN_TOKEN` ở tab Kiểm duyệt rồi bấm lại.
-- **Chiêu mới bị nhận là đã biết:** quên đặt lại dữ liệu demo. Bấm «Đặt lại dữ liệu demo» rồi chạy lại.
+- **Chiêu mới bị nhận là đã biết:** kiểm tra xem kịch bản đã được duyệt trong lần tập trước chưa. Có thể dùng kết quả này để minh họa cách hệ thống nhận ra kịch bản đã biết.
