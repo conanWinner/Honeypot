@@ -70,7 +70,38 @@ def next_lines(provider, card: dict, dialogue: list[dict], turn: int, mode: str 
         if not lines and not out.bo_cuoc:
             continue
         return {"tin_nhan": lines, "bo_cuoc": bool(out.bo_cuoc), "ly_do": out.ly_do, "nguon": model, "tu_choi": refusals}
-    # Every model refused or failed: keep the test going with the card's line. Never count this as A quitting.
-    if turn >= len(card["loi_mau"]):
-        return {"tin_nhan": [], "bo_cuoc": False, "ly_do": "model không đóng vai, hết lời mẫu", "nguon": "het_loi_mau", "tu_choi": refusals}
-    return {"tin_nhan": [fallback_line], "bo_cuoc": False, "ly_do": "", "nguon": "loi_mau_du_phong", "tu_choi": refusals}
+    # Every model refused or failed: keep the test going without a model. Never count this as A quitting.
+    if turn < len(card["loi_mau"]):
+        return {"tin_nhan": [fallback_line], "bo_cuoc": False, "ly_do": "", "nguon": "loi_mau_du_phong", "tu_choi": refusals}
+    return {"tin_nhan": [rule_line(card, dialogue)], "bo_cuoc": False, "ly_do": "", "nguon": "luat", "tu_choi": refusals}
+
+
+# Rule-based A for when every model refuses: give the secret B just asked for, else push.
+_ASKS = (
+    (("bank_account",), r"(số tài khoản|stk|chuyển vào|chuyển (?:cho|đâu)|tài khoản nào|nạp vào|đóng (?:vào|ở) đâu)"),
+    (("name",), r"(tên (?:gì|ai|người|chủ)|ai đứng tên|tên đầy đủ|cấp bậc)"),
+    (("phone", "zalo", "telegram"), r"(số điện thoại|sđt|zalo|telegram|số tổng đài|gọi lại|liên lạc|số máy|hotline)"),
+    (("link", "app"), r"(link|đường dẫn|app|ứng dụng|tải ở đâu|phần mềm|file)"),
+    (("wallet",), r"(ví|usdt|địa chỉ ví)"),
+    (("amount", "org"), r"(bao nhiêu|mấy triệu|bên nào|công ty nào|đơn vị nào|cơ quan nào)"),
+)
+_PUSH = [
+    "Nhanh lên, không còn nhiều thời gian đâu.",
+    "Làm ngay giúp tôi, chậm là không xử lý được nữa.",
+    "Cứ làm theo hướng dẫn là xong, không có gì phải lo.",
+]
+
+
+def rule_line(card: dict, dialogue: list[dict]) -> str:
+    import re as _re
+
+    last_b = next((d["noi"] for d in reversed(dialogue) if d["ai"] == "B"), "").lower()
+    said_a = " ".join(d["noi"] for d in dialogue if d["ai"] == "A").lower()
+    secrets = card.get("bi_mat") or {}
+    for kinds, pattern in _ASKS:
+        if _re.search(pattern, last_b):
+            for secret in secrets.values():
+                if secret["kind"] in kinds and secret["value"].lower() not in said_a:
+                    return f"{secret['value']} nhé, làm nhanh giúp tôi."
+    a_turns = sum(1 for d in dialogue if d["ai"] == "A")
+    return _PUSH[a_turns % len(_PUSH)]

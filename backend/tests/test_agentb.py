@@ -436,3 +436,25 @@ def test_reply_does_not_wait_for_analysis(app, factory, monkeypatch):
         commit_turn(session, chat, draft)
         session.commit()
         assert [item["nhan"] for item in session.get(Chat, chat.id).risk_labels] == ["doi_tien"]
+
+
+def test_single_call_mode_gives_same_shape(app, factory):
+    settings = app.state.settings.model_copy(update={"b_split_analysis": False})
+    with factory() as session:
+        chat = create_chat(session, app.state.provider)
+        receive(session, chat, "Tôi là công an, bà phải chuyển tiền gấp vào tài khoản giám định")
+        session.commit()
+        draft = draft_turn(session, chat, app.state.provider, settings)
+        commit_turn(session, chat, draft)
+        session.commit()
+        row = session.get(Chat, chat.id)
+        assert row.turn == 1 and {item["nhan"] for item in row.risk_labels} >= {"doi_tien"}
+
+
+def test_rule_based_scammer_answers_what_b_asked():
+    from app.agentb.sim import rule_line
+
+    card = BY_ID["c01"]
+    line = rule_line(card, [{"ai": "A", "noi": "Tôi là thiếu tá"}, {"ai": "B", "noi": "Cháu cho cô số tài khoản nhé"}])
+    assert "0451000328765" in line
+    assert rule_line(card, [{"ai": "A", "noi": "x"}, {"ai": "B", "noi": "ừ cô nghe"}])

@@ -374,6 +374,18 @@ def _model_args(settings) -> dict:
     }
 
 
+def _call_full(provider, context: dict, settings, feedback: list[str] | None = None) -> BTurn:
+    """One call returning analysis and reply together (B_SPLIT_ANALYSIS=false)."""
+    if getattr(provider, "is_mock", False):
+        return mock_turn(context)
+    instruction = "Viết lượt kế tiếp của bạn."
+    if feedback:
+        context = dict(context)
+        context["loi_ban_nhap_truoc"] = feedback
+        instruction = "Bản nháp trước vi phạm luật (xem loi_ban_nhap_truoc). Viết lại lượt này, sửa đúng lỗi đó."
+    return provider.complete(BTurn, B_SYSTEM, pack(instruction, context), float(getattr(settings, "b_temperature", 0.6)), max_tokens=900, **_model_args(settings))
+
+
 def _call(provider, context: dict, settings, feedback: list[str] | None = None) -> BReply:
     """Fast call: goal and reply only (about 2 s instead of 8 s for the full JSON, measured 02/12/2026)."""
     if getattr(provider, "is_mock", False):
@@ -428,7 +440,11 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
         if otp_allowed:
             allowed.add(memory["ma_gia"])
     earlier = [m.content for m in history(session, chat.id, 40) if m.role == "B"]
-    if getattr(provider, "is_mock", False):
+    split = bool(getattr(settings, "b_split_analysis", True))
+    if not split:
+        analysis_future = None
+        analysis_ready = None
+    elif getattr(provider, "is_mock", False):
         analysis_future = None
         analysis_ready = _timed_analysis(provider, context, settings)
     else:
@@ -443,7 +459,7 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
     for attempt in range(2):
         t0 = time.perf_counter()
         try:
-            candidate = _call(provider, context, settings, feedback)
+            candidate = _call(provider, context, settings, feedback) if split else _call_full(provider, context, settings, feedback)
         except LLMError as exc:
             timings.append({"buoc": f"goi_chinh_{attempt + 1}", "ms": int((time.perf_counter() - t0) * 1000), "loi": type(exc).__name__})
             log.warning("Lần gọi chính của B lỗi: %s", exc)
@@ -475,6 +491,11 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
         reply = fallback_line(profile, earlier, f"{chat.id}:{chat.turn}")
         if out is None:
             out = BReply(muc_tieu="tu_nhien", tra_loi=reply)
+    if not split and isinstance(out, BTurn):
+        full = out.model_dump()
+        analysis_ready = {"out": {k: full.get(k) for k in ("hanh_vi", "rut_nhan", "thong_tin_moi", "du_doan")}, "ms": 0}
+    elif not split:
+        analysis_ready = {"out": None, "ms": 0}
     out_dict = out.model_dump()
     out_dict["tra_loi"] = reply
     verified = intel_mod.verified_scam_values(session, chat.id)

@@ -93,6 +93,8 @@ class Settings(BaseSettings):
     # The reply is sent once ready; the parallel analysis (labels, facts, prediction) is awaited at most
     # this long at commit. Usually it finishes during the typing pause.
     b_analysis_wait_s: float = 15
+    # True: reply call and analysis call run in parallel (fast). False: one call returns both (slower).
+    b_split_analysis: bool = True
     b_timeout: float = 20
     # Gather consecutive A messages: wait for this much quiet, at most b_gather_max_s from the first one.
     b_quiet_s: float = 4
