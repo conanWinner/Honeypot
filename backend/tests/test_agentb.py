@@ -388,3 +388,14 @@ def test_score_counts_kinds_separately():
     assert report["recorded"] == 0
     score = chat_score(card, "x", [], 2, {}, lambda sid: None)
     assert score["risk_ok"] is True
+
+
+def test_chat_apps_and_products_are_not_intel(app, factory):
+    with factory() as session:
+        chat = create_chat(session, app.state.provider)
+        message = receive(session, chat, "Chú kết bạn Zalo 0901234567 để nhận điện thoại Samsung nhé")
+        kept, rejected = accept_facts(session, chat.id, [{"kind": "app", "value": "Zalo"}], [message])
+        rows = summary(session, chat.id)
+        assert not any(r["kind"] == "app" for r in rows)
+        assert any(r["kind"] in ("phone", "zalo") and r["value"] == "0901234567" for r in rows)
+        assert rejected and not kept

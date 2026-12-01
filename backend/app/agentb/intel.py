@@ -29,6 +29,8 @@ _BUCKETS = {
     "ewallets": "wallet",
 }
 
+_CHAT_APPS = {"zalo", "telegram", "facebook", "messenger", "viber", "whatsapp", "sms", "tin nhan"}
+
 _AFFIRM = re.compile(r"(?i)\b(đúng|dung|chuẩn|chuan|ok|okay|oke|phải|phai|chính xác|chinh xac|vâng|vang|dạ đúng|uh|ừ)\b")
 
 
@@ -116,12 +118,16 @@ def harvest(session, chat_id: str, message: ChatMessage) -> list[Intel]:
         holder = holder or holder_name(sentence)
     for bucket, kind in _BUCKETS.items():
         for value in found.get(bucket) or []:
+            if kind == "app" and fold(str(value)).strip() in _CHAT_APPS:
+                continue
             extra = {}
             if kind == "bank_account" and holder:
                 extra["chu_tk"] = holder
             row = _put(session, chat_id, message.id, kind, str(value), extra, have)
             if row is not None:
                 added.append(row)
+    # Sessions do not autoflush; a draft in the same session must see these rows.
+    session.flush()
     return added
 
 
@@ -138,6 +144,9 @@ def accept_facts(session, chat_id: str, facts: list[dict], a_messages: list[Chat
             if appears_in(kind, value, message.content):
                 source = message
                 break
+        if kind == "app" and fold(value).strip() in _CHAT_APPS:
+            rejected.append({"kind": kind, "value": value[:80], "ly_do": "kênh liên lạc, không phải app A bảo cài"})
+            continue
         if kind not in KINDS or source is None:
             rejected.append({"kind": kind, "value": value[:80], "ly_do": "không có trong lời A"})
             continue
@@ -149,6 +158,7 @@ def accept_facts(session, chat_id: str, facts: list[dict], a_messages: list[Chat
         row = _put(session, chat_id, source.id, kind, value, extra, have)
         if row is not None:
             kept.append(row)
+    session.flush()
     return kept, rejected
 
 
