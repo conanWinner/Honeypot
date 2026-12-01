@@ -50,9 +50,10 @@ def _iocs(indicators: dict | None) -> list[tuple[str, str, str]]:
     return out
 
 
-def _sources(session) -> list[dict]:
+def _sources(session, *, public_only: bool = False) -> list[dict]:
     rows = []
-    for script in session.scalars(select(Script).where(Script.status.in_(("published", "pending")))).all():
+    statuses = ("published",) if public_only else ("published", "pending")
+    for script in session.scalars(select(Script).where(Script.status.in_(statuses))).all():
         if script.indicators:
             rows.append(
                 {
@@ -64,6 +65,8 @@ def _sources(session) -> list[dict]:
                     "indicators": script.indicators,
                 }
             )
+    if public_only:
+        return rows
     for conv in session.scalars(select(Conversation)).all():
         state = conv.state or {}
         ind = state.get("indicators") or {}
@@ -156,13 +159,13 @@ def build_graph(session, min_sources: int = 1, limit: int = 300) -> dict:
     }
 
 
-def lookup(session, indicators: dict, exclude: str = "") -> list[dict]:
+def lookup(session, indicators: dict, exclude: str = "", *, public_only: bool = False) -> list[dict]:
     """Where else each harvested indicator was seen. Used by /check and the live panel."""
     wanted = {key: (kind, value) for key, kind, value in _iocs(indicators)}
     if not wanted:
         return []
     hits: dict[str, list[dict]] = defaultdict(list)
-    for src in _sources(session):
+    for src in _sources(session, public_only=public_only):
         if exclude and src["id"] == exclude:
             continue
         for key, _kind, _value in _iocs(src["indicators"]):

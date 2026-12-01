@@ -5,6 +5,7 @@ import re
 from app.agent.orchestrator import pack
 from app.agent.prompts import ANALYST_SYSTEM
 from app.agent.schemas import AnalystOutput
+from app.agent.textutil import mask_labeled_otp
 from app.services.matching import branch_hint, candidate_payload, search_scripts
 
 
@@ -140,6 +141,7 @@ def _plain_note(text: str) -> bool:
 
 
 def check_text(session, text: str, provider, persona=None) -> dict:
+    text = mask_labeled_otp(text)
     ranked = search_scripts(session, text, provider, k=4)
     from sqlalchemy import select
     from app.models import Script
@@ -290,7 +292,7 @@ def check_text(session, text: str, provider, persona=None) -> dict:
             level, label = "trung_binh", "Trung bình"
             explained = {**explained, "score": max(explained["score"], 25), "level": level, "label": label}
     try:
-        links = lookup(session, found)
+        links = lookup(session, found, public_only=True)
     except Exception:
         links = []
     cards = []

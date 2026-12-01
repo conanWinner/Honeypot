@@ -80,6 +80,9 @@ class Settings(BaseSettings):
     # cautious | normal | persistent. Persistent pushes the planner toward the next open checklist item.
     agent_aggressiveness: str = "normal"
     admin_token: str = ""
+    telegram_bot_token: str = ""
+    telegram_allowed_user_ids: str = ""
+    telegram_business_enabled: bool = False
     log_level: str = "INFO"
 
 

@@ -25,7 +25,7 @@ export function IntelPage() {
 
   async function search() {
     if (query.trim().length < 4) return
-    const data = await api<{ hits: IocLink[] }>(`/api/intel/lookup?q=${encodeURIComponent(query.trim())}`)
+    const data = await api<{ hits: IocLink[] }>(`/api/intel/lookup/private?q=${encodeURIComponent(query.trim())}`)
     setHits(data.hits)
   }
 

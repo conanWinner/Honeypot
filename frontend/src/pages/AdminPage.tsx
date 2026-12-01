@@ -134,7 +134,7 @@ export function AdminPage() {
               )}
             </div>
             <h2 className="mt-1 font-display text-2xl">
-              <Link to={`/canh-bao/kich-ban/${script.id}`} className="underline">
+              <Link to={`/phan-tich/kiem-duyet/${script.id}`} className="underline">
                 {script.title}
               </Link>
             </h2>

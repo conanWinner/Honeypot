@@ -16,7 +16,7 @@ type Recent = {
 
 const channels = [
   { id: 'web', label: 'Web', note: 'Kênh đang chạy.' },
-  { id: 'telegram', label: 'Telegram', note: 'Cùng agent. Telethon chưa nối.' },
+  { id: 'telegram', label: 'Telegram', note: 'Tin thử trên web; không gửi ra Telegram.' },
   { id: 'voice', label: 'Thoại', note: 'Nhận lời thoại đã chép. Chưa nhận cuộc gọi.' },
 ]
 

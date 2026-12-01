@@ -317,12 +317,17 @@ def collect_destinations(session) -> list[dict]:
 
 
 def destinations_csv(rows: list[dict]) -> str:
+    def safe_cell(value):
+        if isinstance(value, str) and (value.startswith(("\t", "\r", "\n")) or value.lstrip().startswith(("=", "+", "-", "@"))):
+            return "'" + value
+        return value
+
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(["loai", "so_tai_khoan_hoac_vi", "ngan_hang_vi", "chu_tai_khoan", "da_xac_nhan", "so_cuoc_thoai", "kich_ban", "lan_dau", "lan_cuoi", "de_nghi"])
     for row in rows:
         writer.writerow(
-            [
+            [safe_cell(value) for value in [
                 row["kind_label"],
                 row["value"],
                 row["bank"],
@@ -333,7 +338,7 @@ def destinations_csv(rows: list[dict]) -> str:
                 row["first_seen"][:10],
                 row["last_seen"][:10],
                 row["action"],
-            ]
+            ]]
         )
     # Excel opens UTF-8 CSV correctly only with a BOM.
     return "﻿" + buf.getvalue()

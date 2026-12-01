@@ -1,5 +1,5 @@
 import { FreshScams } from '../components/FreshScams'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckResult } from '../components/CheckResult'
 import { Button } from '../components/ui'
@@ -39,7 +39,16 @@ export function HomePage() {
       .catch(() => setWarnings([]))
   }, [])
 
-  async function run(value = text) {
+  const revision = useRef(0)
+  function invalidate() {
+    revision.current++
+    setResult(null)
+    setError('')
+    setBusy(false)
+  }
+
+  async function run(value = text, selectedKind = kind) {
+    const current = ++revision.current
     const body = value.trim()
     if (body.length < 8) return
     setBusy(true)
@@ -48,15 +57,16 @@ export function HomePage() {
     setHits([])
     try {
       const checked = await api<CheckResultData>('/api/check', { method: 'POST', body: JSON.stringify({ text: body }) })
+      if (current !== revision.current) return
       setResult(checked)
-      if (kind !== 'tin') {
+      if (selectedKind !== 'tin') {
         const found = await api<{ hits: IntelHit[] }>(`/api/intel/lookup?value=${encodeURIComponent(body)}`)
-        setHits(found.hits)
+        if (current === revision.current) setHits(found.hits)
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Không kiểm tra được.')
+      if (current === revision.current) setError(reason instanceof Error ? reason.message : 'Không kiểm tra được.')
     } finally {
-      setBusy(false)
+      if (current === revision.current) setBusy(false)
     }
   }
 
@@ -65,6 +75,10 @@ export function HomePage() {
 
   return (
     <div className="space-y-8">
+      <aside className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-line bg-card px-5 py-4">
+        <div><p className="font-semibold">Một agent hỗ trợ bạn. Một cộng đồng cùng cảnh giác.</p><p className="mt-1 text-sm leading-6 text-ink-soft">Tìm hiểu hướng gọi bot vào cuộc thoại và biến chiêu trò đã ghi nhận thành bài học chung.</p></div>
+        <Link to="/gioi-thieu" className="shrink-0 text-sm font-semibold text-seal underline">Honeypot là gì?</Link>
+      </aside>
       <section className="rounded-[2rem] border border-line bg-card/80 px-4 py-8 text-center md:px-10">
         <h1 className="font-display text-4xl leading-tight text-ink md:text-5xl">Tin nhắn này có phải lừa đảo không?</h1>
         <p className="mx-auto mt-3 max-w-2xl text-base leading-7 text-ink-soft">
@@ -76,7 +90,8 @@ export function HomePage() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setKind(item.id)}
+                aria-pressed={kind === item.id}
+                onClick={() => { if (kind !== item.id) { invalidate(); setKind(item.id) } }}
                 className={`rounded-full px-3 py-1 text-sm ${kind === item.id ? 'bg-ink text-paper' : 'border border-line bg-card'}`}
               >
                 {item.label}
@@ -84,8 +99,9 @@ export function HomePage() {
             ))}
           </div>
           <textarea
+            aria-label="Nội dung cần kiểm tra"
             value={text}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => { invalidate(); setText(event.target.value) }}
             rows={4}
             className="w-full rounded-3xl border border-line bg-card p-4 text-sm outline-none focus:border-ink"
             placeholder="Tài khoản của bạn bị khóa, bấm vào link… / 09xx… / số tài khoản…"
@@ -103,7 +119,7 @@ export function HomePage() {
                 onClick={() => {
                   setText(sample.text)
                   setKind('tin')
-                  void run(sample.text)
+                  void run(sample.text, 'tin')
                 }}
               >
                 {sample.label}

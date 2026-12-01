@@ -274,7 +274,7 @@ export function ChatRoom({ id }: { id: string }) {
                 <p>
                   {extracted.script.relation === 'variant' ? 'Nhánh mới của chiêu đã biết' : <b>Chiêu chưa có trong thư viện.</b>} Đã đưa
                   vào hàng chờ duyệt:{' '}
-                  <Link className="font-semibold underline" to={`/canh-bao/kich-ban/${extracted.script.id}`}>
+                  <Link className="font-semibold underline" to={`/phan-tich/kiem-duyet/${extracted.script.id}`}>
                     {extracted.script.title}
                   </Link>
                   . Chưa hiện cho người dùng cho tới khi có người duyệt.

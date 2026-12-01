@@ -205,7 +205,7 @@ export function DossierPage() {
           {cls.extracted ? (
             <li>
               Lúc trích xuất: <b>{RELATION[cls.extracted.relation] ?? cls.extracted.relation}</b> —{' '}
-              <Link className="underline" to={`/canh-bao/kich-ban/${cls.extracted.merge_target?.id ?? cls.extracted.script_id}`}>
+              <Link className="underline" to={cls.extracted.merge_target || cls.extracted.status === 'published' ? `/canh-bao/kich-ban/${cls.extracted.merge_target?.id ?? cls.extracted.script_id}` : `/phan-tich/kiem-duyet/${cls.extracted.script_id}`}>
                 {cls.extracted.merge_target?.title ?? cls.extracted.title}
               </Link>{' '}
               ({cls.extracted.status === 'published' ? 'đã công bố' : cls.extracted.status === 'merged' ? 'đã gộp' : 'chờ duyệt'})

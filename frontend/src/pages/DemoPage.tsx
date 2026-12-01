@@ -40,7 +40,7 @@ export function DemoPage() {
   useEffect(() => {
     api<{ all?: DemoMeta[] }>('/api/demo')
       .then((meta) => setDemos(meta.all ?? []))
-      .catch(() => setDemos([]))
+      .catch(() => setError('Không tải được danh sách kịch bản. Kiểm tra kết nối với API rồi tải lại trang.'))
   }, [])
 
   async function start(id = '') {
@@ -122,7 +122,7 @@ export function DemoPage() {
           <Link className="underline" to="/phan-tich/noi-nhan-tien">
             Nơi nhận tiền
           </Link>{' '}
-          để thấy danh sách tài khoản, ví cần khóa, hoặc bấm «Xuất hồ sơ» trong cuộc chat để in hồ sơ tố giác.
+          để đối chiếu tài khoản và ví xuất hiện trong hội thoại, hoặc bấm «Xuất hồ sơ» trong cuộc chat để in hồ sơ tố giác.
         </p>
       </section>
 
@@ -133,7 +133,7 @@ export function DemoPage() {
         <h3 className="font-display text-2xl">Chiêu hoàn toàn mới ({fresh.length})</h3>
         <p className="mt-1 text-sm text-ink-soft">
           Không có trong 48 kịch bản gốc. Gợi ý: chạy «Phạt nguội» rồi «Đổi bằng lái» — hai chiêu dùng chung một tài khoản nhận
-          tiền, tab Nơi nhận tiền sẽ chỉ ra cùng một đường dây.
+          tiền, tab Nơi nhận tiền cho thấy đầu mối chung cần xác minh.
         </p>
         <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {fresh.map((demo) => (

@@ -744,6 +744,12 @@ def handle_turn(session, conversation, text: str, provider) -> dict:
         "clock": _clock(conversation.messages),
         "style": {key: value for key, value in style_of(persona.id).items() if key in {"case", "max_chars", "reactions", "particles", "habits"}},
     }
+    persona_system = PERSONA_SYSTEM
+    if conversation.channel == "voice":
+        persona_system += "\nĐây là cuộc gọi thoại. Nói ngắn bằng tiếng Việt đủ dấu, viết đầy đủ để máy đọc đúng. Bỏ thói quen gõ tin nhắn."
+        persona_ctx["persona"]["texting_style"] = "Nói thành câu, đủ dấu."
+        persona_ctx["persona"]["examples"] = []
+        persona_ctx["style"] = {}
     recent_replies = [message.content for message in conversation.messages if message.role == "victim"][-4:]
     persona_ctx["they_call_me"] = _they_call_me(
         [message.content for message in conversation.messages if message.role == "scammer"] + [text],
@@ -768,7 +774,7 @@ def handle_turn(session, conversation, text: str, provider) -> dict:
     try:
         if _remaining() < 0.8:
             raise LLMError("turn deadline")
-        spoken = _ask(PersonaOutput, PERSONA_SYSTEM, pack("Viết tin nhắn trả lời trong vai.", persona_ctx), 0.9, "persona", 180)
+        spoken = _ask(PersonaOutput, persona_system, pack("Trả lời trong vai.", persona_ctx), 0.9, "persona", 180)
     except (LLMError, TimeoutError, FuturesTimeout) as exc:
         log.warning("persona không trả lời, câu giữ chỗ: %s", type(exc).__name__)
         spoken = PersonaOutput(reply=holding_line(persona.id, recent_replies, persona_ctx.get("they_call_me", "")), memory_note="")
@@ -821,7 +827,7 @@ def handle_turn(session, conversation, text: str, provider) -> dict:
                 rewrite_future = guard_pool.submit(
                     _ask,
                     PersonaOutput,
-                    PERSONA_SYSTEM,
+                    persona_system,
                     pack("Viết lại tin nhắn. Giữ người cả tin, hỏi tiếp, không dạy đời.", persona_ctx),
                     0.7,
                     "persona",
@@ -945,7 +951,7 @@ def handle_turn(session, conversation, text: str, provider) -> dict:
             state.otp_reads += 1
     # Last, and only after the safety gate: type it the way this persona types.
     # Kept only if it adds no violation and keeps the read-back or the code.
-    voiced = humanize(final, persona.id, recent_replies, seed=f"{conversation.id}:{state.turn_index}", address=state.address_term)
+    voiced = final if conversation.channel == "voice" else humanize(final, persona.id, recent_replies, seed=f"{conversation.id}:{state.turn_index}", address=state.address_term)
     if (
         voiced
         and voiced != final

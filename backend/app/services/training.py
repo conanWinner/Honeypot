@@ -80,8 +80,8 @@ _SOLANA = re.compile(r"\b[1-9A-HJ-NP-Za-km-z]{32,44}\b")
 _HOWTO = re.compile(r"(?i)(trợ năng|hỗ trợ truy cập|quét khuôn mặt|quét mặt|cài đặt|bật quyền)")
 _QUESTION_WORD = re.compile(r"(?i)\b(gì|gi|sao|đâu|dau|nào|nao|bao nhiêu)\b")
 _NUM_CHUNK = re.compile(r"(?<![\d.])\d(?:[\d\s.\-]{0,22}\d)(?!\d)")
-_PASSWORD = re.compile(r"(?i)(mật\s*khẩu(?:\s+của\s+(?:tôi|em|mình))?\s*(?:là|:)\s*)(\S+)")
-_NOT_SECRET = re.compile(r"(?i)^(gì|gi|sao|đâu|dau|nào|nao|bao|nhiêu)$")
+_PASSWORD = re.compile(r"(?i)((?:mật\s*khẩu|password)(?:\s+của\s+(?:tôi|em|mình))?(?:\s*(?:là|:|=)\s*|\s+))(\S+)")
+_NOT_SECRET = re.compile(r"(?i)^(gì|gi|sao|đâu|dau|nào|nao|bao|nhiêu|cho|của|có|không|bị|được|cần|phải|an|bảo)$")
 
 _ACT_FELL = re.compile(r"(?i)((?:đã|vừa)\s+(?:chuyển|ck|cài|tải)|(?:chuyển|ck|cài|tải)\s+(?:rồi|xong))")
 _OTP_WORD = re.compile(r"(?i)(otp|mã\s*otp|mã\s*xác\s*thực|mã\s+(?:của\s+)?(?:tôi|em)\s+là)")
@@ -112,8 +112,8 @@ _SUSPICIOUS = re.compile(
 _COMPLY = re.compile(
     r"(?i)(đồng\s*ý|để\s+tôi\s+chuyển|gửi\s+link|em\s+làm\s+theo|tôi\s+làm\s+theo|vâng\s+em\s+chuyển)"
 )
-_LEAK_NAME = re.compile(r"(?i)(?:tên\s+(?:tôi|em|mình)|tôi\s+tên|họ\s*(?:và\s*)?tên)\s*(?:là|:)\s+\S+")
-_LEAK_ADDRESS = re.compile(r"(?i)địa\s*chỉ\s*(?:của\s*(?:tôi|em|mình))?\s*(?:là|:)\s+\S+")
+_LEAK_NAME = re.compile(r"(?i)(?:tên\s+(?:tôi|em|mình)|(?:tôi|em|mình)\s+tên|họ\s*(?:và\s*)?tên)(?:\s*(?:là|:)\s*|\s+)\S+")
+_LEAK_ADDRESS = re.compile(r"(?i)địa\s*chỉ\s*(?:của\s*(?:tôi|em|mình))?(?:\s*(?:là|:)\s*|\s+)\S+")
 _REPORT = re.compile(r"(?i)báo\s+công\s*an")
 _BLOCK = re.compile(r"(?i)\bchặn\b")
 
@@ -292,13 +292,12 @@ def scammer_text_safe(text: str) -> bool:
 
 
 def _real_password(text: str) -> bool:
-    match = _PASSWORD.search(text or "")
-    if not match or _negated(text, match.start()):
-        return False
-    secret = match.group(2)
-    if _NOT_SECRET.match(secret) or _QUESTION_WORD.search(secret):
-        return False
-    return True
+    for match in _PASSWORD.finditer(text or ""):
+        secret = match.group(2)
+        if _negated(text, match.start()) or _NOT_SECRET.fullmatch(secret) or _QUESTION_WORD.search(secret):
+            continue
+        return True
+    return False
 
 
 def _in_url(text: str, start: int, end: int) -> bool:
@@ -359,6 +358,8 @@ def _bare_code(text: str, prior: str) -> bool:
 
 def mask_user_text(text: str, prior: str = "") -> tuple[str, list[str]]:
     """Replace OTP, card, CCCD, phone, and password-looking strings before storage."""
+    # ponytail: these patterns cover explicit disclosures, not full free-text
+    # anonymization; add entity redaction and reviewer preview before integrations.
     leaked: list[str] = []
 
     def add(kind: str) -> None:
@@ -366,7 +367,7 @@ def mask_user_text(text: str, prior: str = "") -> tuple[str, list[str]]:
             leaked.append(kind)
 
     def _password(match: re.Match) -> str:
-        if not _real_password(match.string):
+        if _NOT_SECRET.fullmatch(match.group(2)) or _QUESTION_WORD.search(match.group(2)):
             return match.group(0)
         add("password")
         return match.group(1) + "[ĐÃ CHE]"
@@ -396,13 +397,13 @@ def mask_user_text(text: str, prior: str = "") -> tuple[str, list[str]]:
         masked = masked[:start] + "[ĐÃ CHE]" + masked[end:]
 
     name = re.search(
-        r"(?i)((?:tên\s+(?:tôi|em|mình)|tôi\s+tên|họ\s*(?:và\s*)?tên)\s*(?:là|:)\s*)(\S+(?:\s+\S+){0,3})",
+        r"(?i)((?:tên\s+(?:tôi|em|mình)|(?:tôi|em|mình)\s+tên|họ\s*(?:và\s*)?tên)(?:\s*(?:là|:)\s*|\s+))(\S+(?:\s+\S+){0,3})",
         masked,
     )
     if name and not _QUESTION_WORD.search(name.group(2)):
         add("name")
         masked = masked[: name.start(2)] + "[ĐÃ CHE]" + masked[name.end(2) :]
-    address = re.search(r"(?i)((?:địa\s*chỉ)\s*(?:của\s*(?:tôi|em|mình))?\s*(?:là|:)\s*)([^\n.]{4,80})", masked)
+    address = re.search(r"(?i)((?:địa\s*chỉ)\s*(?:của\s*(?:tôi|em|mình))?(?:\s*(?:là|:)\s*|\s+))([^\n.]{4,80})", masked)
     if address and not _QUESTION_WORD.search(address.group(2)):
         add("address")
         masked = masked[: address.start(2)] + "[ĐÃ CHE]" + masked[address.end(2) :]

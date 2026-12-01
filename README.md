@@ -1,9 +1,14 @@
 # Honeypot
 
-Honeypot là nền tảng tiếng Việt cho MoMo Tech Contest 2026, bảng Anti-fraud. Agent đóng vai nạn nhân (Giả Nạn), giữ đối phương nói tiếp và rút ra kịch bản có cấu trúc. Kịch bản qua hàng chờ kiểm duyệt rồi vào thư viện, để cảnh báo người khác, theo dõi xu hướng, và cho người dân luyện tập mô phỏng. Hạn sơ khảo 03/12/2026. Bản này là pha 1, chỉ có web.
+Honeypot là nền tảng tiếng Việt cho MoMo Tech Contest 2026, bảng Anti-fraud. Agent đóng vai nạn nhân (Giả Nạn), giữ đối phương nói tiếp và rút ra kịch bản có cấu trúc. Kịch bản qua hàng chờ kiểm duyệt rồi vào thư viện, để cảnh báo người khác, theo dõi xu hướng, và cho người dân luyện tập mô phỏng. Hạn sơ khảo 03/12/2026. Bản chấm tập trung vào tin nhắn. Người dùng kiểm tra tin trên web; người vận hành có thể chạy trọn vòng hội thoại, trích xuất và duyệt cảnh báo.
+
+Định hướng sản phẩm: agent được người dùng chủ động gọi khi nhận tin đáng ngờ trên nền tảng nhắn tin. Ưu tiên bản đầu nhận tin chuyển tiếp và gợi ý câu trả lời để người dùng duyệt. Việc đóng góp hội thoại cho cộng đồng cần sự đồng ý riêng, ẩn danh và kiểm duyệt. Trang `/gioi-thieu` trình bày luồng này, tính năng web hiện có và trạng thái tích hợp; Telegram có bản thử riêng theo danh sách cho phép; Zalo và Facebook thuộc lộ trình. Xem [định hướng sản phẩm](docs/dinh-huong-san-pham.md).
+
+Đã có [connector Telegram thử riêng](docs/telegram-pilot.md): Bot API polling, allowlist bắt buộc, `/accept` trước khi xử lý tin và `/stop` để dừng. Bot trả câu gợi ý trong chat riêng, không nhắn tới người gửi gốc. Chưa bật nếu không chạy worker với token; chưa cho phép đóng góp/công bố hội thoại từ connector này. Kiểm tra không dùng mạng: `cd backend && .venv/bin/python -m scripts.check_telegram`.
 
 ## Tính năng chính
 
+- **Giới thiệu** (`/gioi-thieu`): agent hỗ trợ theo yêu cầu, cách đóng góp kiến thức cho cộng đồng, trạng thái các nền tảng và quyền kiểm soát dữ liệu.
 - **Kiểm tra tin** (`/`): dán tin nhắn, số điện thoại, số tài khoản, đường dẫn hoặc ví. Kết quả có điểm rủi ro, kịch bản khớp, cờ đỏ và lời khuyên, kèm lối sang luyện đúng tình huống đó.
 - **Luyện tập** (`/luyen-tap`): mô phỏng hội thoại trên kịch bản đã xuất bản, chín nhóm, độ khó Dễ / Vừa / Khó, chế độ Học hoặc Thử thách. Trắc nghiệm tám câu ở `/luyen-tap/trac-nghiem`.
 - **Cảnh báo** (`/canh-bao`): thẻ chiêu đang lưu hành, và tab kịch bản chi tiết. Trang kịch bản tải được thẻ PNG.
@@ -22,7 +27,7 @@ Thanh trên có Trang chủ, Luyện tập, Cảnh báo, Xu hướng, nút Báo 
 Cần Docker. Copy `.env.example` thành `.env` rồi điền khóa nếu muốn mô hình thật. Không có `LLM_API_KEY` (hoặc `OPENAI_API_KEY`) và `GEMINI_API_KEY` thì API vẫn lên ở chế độ mô phỏng: giao diện hiện banner, agent chạy heuristic. Đường đó không dùng để chấm như mô hình thật. `LLM_PROVIDER=mock` cũng vào chế độ này.
 
 ```bash
-cp .env.example .env
+test -e .env || cp .env.example .env
 docker compose up -d --build
 ```
 
@@ -61,7 +66,7 @@ flowchart TD
   kiemtra["Kiểm tra tin"] --> thuvien
 ```
 
-1. Kênh đi qua adapter rồi gọi cùng một `handle_turn`. Pha 1 chỉ có web. Telegram và thoại đã có adapter, chưa nối vận chuyển thật.
+1. Kênh đi qua adapter rồi gọi cùng một `handle_turn`. Bản đang chạy có web. Telegram có worker Bot API thử riêng để bật theo cấu hình; adapter web không tự gửi tin ra Telegram. Thoại chưa nối vận chuyển thật.
 2. Hết hội thoại, người dùng bấm trích xuất. Mô hình viết hồ sơ. Máy chủ phân loại một lần trên toàn bộ lời kẻ lừa, rồi đối chiếu với kết quả tìm của từng lượt. Khớp chắc một họ thì là nhánh (khi có hoàn cảnh mới) hoặc đề xuất gộp. Không khớp chắc thì là kịch bản gốc mới. Mọi kết quả đều vào hàng chờ `pending`, kể cả đề xuất gộp.
 3. Duyệt chuyển bản chờ sang `published` và gắn embedding. Với đề xuất gộp, người duyệt chọn gộp vào kịch bản đích (bản chờ thành `merged`) hoặc công bố riêng. Từ chối thì `rejected`. Không gì vào thư viện công khai mà không qua người duyệt.
 4. Xu hướng, tab kịch bản và luyện tập đọc thư viện đã xuất bản. Kiểm tra tin cũng đối chiếu thư viện đó. Thẻ cảnh báo công khai là nội dung soạn sẵn trong `backend/app/data/warnings.py`, có liên kết sang kịch bản cùng nhóm.
@@ -119,7 +124,7 @@ flowchart TD
 2. Luật thắng khi nhãn không còn trung tính. Analyst chỉ được gọi lúc nhãn là `neutral`, và không được hạ một cú ngã (`fell`, `leak`). Analyst chạy song song với Sim trong trường hợp đó. Nếu lượt sắp kết thúc thì không gọi model.
 3. Sim viết tối đa hai câu, đúng vai người đang gọi. Câu bị loại nếu mang giọng gia sư (cảnh báo, xin lỗi, nhận là AI) hoặc còn số dài, đường dẫn, ví, ID điều khiển, tên chủ tài khoản.
 4. Lần đầu lỗi thì gọi model dự phòng của vai `sim`. Vẫn không dùng được thì lấy câu mẫu đã lọc sẵn trong kịch bản.
-5. Điểm cuối bài do luật tính. Chín nhóm: công an, ngân hàng và ví, giao hàng, việc làm, đầu tư, QR, deepfake, cài app, khác. Dễ / Vừa / Khó là 10 / 12 / 14 lượt, và 0 / 1 / 2 lần được trấn an tại chỗ. Học lộ cờ đỏ. Thử thách chỉ đếm cờ. Phiên cũ hơn bảy ngày bị xóa lúc khởi động.
+5. Điểm cuối bài do luật tính. Chín nhóm: công an, ngân hàng và ví, giao hàng, việc làm, đầu tư, QR, deepfake, cài app, khác. Dễ / Vừa / Khó là 10 / 12 / 14 lượt, và 0 / 1 / 2 lần được trấn an tại chỗ. Học lộ cờ đỏ. Thử thách chỉ đếm cờ. Phiên cũ không bị tự xóa khi khởi động hay theo lịch.
 
 ## Mô hình
 
@@ -144,7 +149,9 @@ Agent không được nhận chuyển tiền, nhận đã cài phần mềm, hay
 
 Trong luyện tập, Sim chỉ được viết số và đường dẫn bằng placeholder: `[SỐ_GIẢ]`, `[STK_GIẢ]`, `[NGÂN_HÀNG]`, `[LINK_GIẢ]`, `[VÍ_GIẢ]`, `[ID_GIẢ]`, `[APP_GIẢ]`, `[TÊN_GIẢ]`. Lời người chơi được che bằng `[ĐÃ CHE]` trước khi lưu. Phiên luyện không ghi vào thư viện và không tạo chỉ dấu.
 
-Hàng chờ duyệt cần header `X-Admin-Token` khi `ADMIN_TOKEN` được đặt. Để trống thì cửa demo mở, và giao diện nói rõ cần khóa trước khi đưa lên mạng.
+Khi đặt `ADMIN_TOKEN`, API tạo/đọc/nhắn/trích hội thoại, hồ sơ, đồ thị, nơi nhận tiền, demo và kiểm duyệt đều cần header `X-Admin-Token`. Phòng phân tích có màn hình nhập mã và nút khóa lại; CSV cũng dùng header này. Để trống thì cửa demo mở, cần đặt mã trước khi đưa lên mạng. Mã chung chỉ dành cho người vận hành, chưa thay thế đăng nhập và phân quyền từng người dùng.
+
+API công khai chỉ đọc kịch bản đã công bố và chỉ tra cứu chỉ dấu trong các kịch bản đó. Bản chờ có đường xem riêng trong phòng kiểm duyệt. Postgres trong Compose chỉ bind cổng host tại `127.0.0.1:5433`; mật khẩu mẫu dành cho phát triển cục bộ.
 
 48 kịch bản gốc (33 trong `scripts.py`, 15 trong `scripts_2026.py`) được nạp lúc khởi động. Câu chữ theo mẫu công khai. Số, tên miền, ví và tên file trong bộ 2026 là placeholder, không phải chỉ dấu đang sống.
 
@@ -166,6 +173,15 @@ docker-compose.yml
 ```
 
 ## Kiểm thử và đánh giá
+
+Kiểm tra các thay đổi về quyền truy cập, bản chưa duyệt, lưu dữ liệu đã che, CSV và giữ lại phiên cũ mà không xóa dữ liệu:
+
+```bash
+cd backend
+python -m scripts.check_safety
+```
+
+Script dùng model mock, tạo SQLite riêng trong thư mục tạm và giữ lại fixture. Bộ `pytest` cũ bên dưới có fixture xóa dữ liệu thử và test gọi reset demo; chỉ chạy khi được phép xóa đúng phạm vi dữ liệu thử đó.
 
 ```bash
 cd backend
@@ -223,6 +239,10 @@ Một lần chạy mới ghi ra thư mục tạm, hoặc đường `EVAL_OUT` n�
 - [docs/trien-khai.md](docs/trien-khai.md) — chạy không Docker, demo giám khảo, VPS, Render, Railway, Fly, nhập dữ liệu công khai.
 - [docs/kich-ban-demo.md](docs/kich-ban-demo.md) — kịch bản trình bày 8 phút, chín kịch bản demo, xử lý sự cố.
 
+## Tài sản có sẵn và dữ liệu
+
+Hồ sơ nhân vật, lời thoại demo và kịch bản mẫu nằm trong `backend/app/data` và `backend/app/services/demo.py`. Đây là dữ liệu dùng để minh họa và đánh giá. Nguồn tham khảo từng kịch bản được lưu ở trường `sources`. Những số liệu đo trên bộ kịch bản của dự án không đại diện cho tỷ lệ phát hiện ngoài thực tế.
+
 ## Thư viện mã nguồn mở
 
 Backend: FastAPI, Uvicorn, SQLAlchemy, psycopg, pgvector, Pydantic, pydantic-settings, google-genai, openai, httpx, python-dotenv, pytest.
@@ -239,10 +259,14 @@ Mục này khai báo theo yêu cầu cuộc thi.
 - Gemini `gemini-2.5-flash` là dự phòng chat khi router lỗi, và là đường embedding khi `EMBED_PROVIDER` chọn Gemini.
 - Mã nguồn được viết bằng Cursor, mô hình Grok 4.7, trên Cursor cloud agent. Bản eval đã commit chạy mock vì môi trường lúc đó không có khóa. Tài liệu này cũng được soạn bằng Cursor cloud agent, đối chiếu trực tiếp mã trong repo.
 
+- OpenAI Codex hỗ trợ soát mã, tích hợp Telegram, kiểm tra luồng phân quyền và chuẩn bị bản nộp.
+
 ## Lộ trình
 
-Pha 2, chưa làm:
+Trạng thái các kênh ngoài web:
 
-- `TelegramChannel.connect_userbot()` ném `NotImplementedError`. Adapter đã chuẩn hóa tin đã giải mã để agent không phải viết lại. Pha 2 gắn Telethon, MTProto trên chính tài khoản người dùng.
-- Thoại nhận bản ghi (`transcript`). Chưa nhận cuộc gọi, chưa có TTS.
+- Telegram có worker Bot API nhận tin chuyển tiếp trong chat riêng, chỉ người trong allowlist, chưa xác minh toàn bộ luồng bằng tài khoản người dùng thật. Chưa hỗ trợ nhóm, tự nhắn đối phương hay đóng góp dữ liệu từ bot. `TelegramChannel.connect_userbot()` vẫn ném `NotImplementedError`; connector không dùng tài khoản Telegram cá nhân.
+- Điện thoại tạm dừng. Đã thử chuyển cuộc gọi và trả lời bằng giọng nói trên tổng đài nội bộ.
 - Hàng chờ duyệt dùng một `ADMIN_TOKEN` chung, chưa có tài khoản người dùng. Gắn auth trước khi public.
+
+Kênh điện thoại: [nghiên cứu, cách chuyển cuộc gọi đang nghe và chạy máy nhánh Honeypot](docs/dien-thoai.md).

@@ -144,15 +144,26 @@ def list_scripts(session, q: str = "", category: str = "", channel: str = "", st
     return [script_public(row, counts.get(row.id, 0), with_steps=False) for row in rows]
 
 
-def get_script(session, script_id: str) -> dict | None:
+def get_script(session, script_id: str, *, published_only: bool = True) -> dict | None:
     script = session.get(Script, script_id)
-    if script is None:
+    if script is None or (published_only and script.status != "published"):
         return None
     parent = session.get(Script, script.parent_id) if script.parent_id else None
+    if published_only and parent is not None and parent.status != "published":
+        parent = None
     counts = variant_counts(session)
     data = script_public(script, counts.get(script.id, 0), parent=parent, with_steps=True)
-    children = session.scalars(select(Script).where(Script.parent_id == script.id).order_by(Script.title)).all()
+    stmt = select(Script).where(Script.parent_id == script.id)
+    if published_only:
+        if parent is None:
+            data["parent_id"] = None
+        stmt = stmt.where(Script.status == "published")
+    children = session.scalars(stmt.order_by(Script.title)).all()
     data["variants"] = [script_public(child, with_steps=False) for child in children]
+    if published_only:
+        data["merge_target"] = None
+        data["merge_target_title"] = ""
+        return data
     return with_target(session, data)
 
 
@@ -241,6 +252,10 @@ def finish_conversation(session, conversation, provider) -> dict:
     from app.models import Message
 
     state = AgentState.model_validate(conversation.state)
+    if state.external_source == "phone_call":
+        raise ValueError("Bản chép lời điện thoại được giữ riêng. Chưa mở đóng góp từ cuộc gọi.")
+    if state.external_source == "telegram_bot":
+        raise ValueError("Hội thoại bot Telegram chỉ dùng hỗ trợ riêng. Chưa mở đóng góp và công bố dữ liệu từ kênh này.")
     messages = list(
         session.scalars(select(Message).where(Message.conversation_id == conversation.id).order_by(Message.created_at)).all()
     )
@@ -371,7 +386,7 @@ def finish_conversation(session, conversation, provider) -> dict:
     conversation.extracted_script_id = created.id
     conversation.updated_at = utcnow()
     session.flush()
-    return {"action": "queued", "script": get_script(session, created.id), "relation": relation, "match": verdict}
+    return {"action": "queued", "script": get_script(session, created.id, published_only=False), "relation": relation, "match": verdict}
 
 
 def _destinations_note(state: AgentState) -> str:
@@ -472,7 +487,7 @@ def set_status(session, script_id: str, status: str) -> dict | None:
     if status == "published":
         script.last_seen = utcnow()
     session.flush()
-    return get_script(session, script.id)
+    return get_script(session, script.id, published_only=False)
 
 
 # Imported lazily above; keep the name available for type checkers and tests.

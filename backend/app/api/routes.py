@@ -1,6 +1,7 @@
 """HTTP API. The UI speaks Vietnamese; these payloads are what it renders."""
 
 import hashlib
+import hmac
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -13,6 +14,7 @@ from sqlalchemy.orm import selectinload
 
 from app.agent.orchestrator import handle_turn
 from app.agent.state import AgentState
+from app.agent.textutil import mask_labeled_otp
 from app.channels import get_adapter
 from app.llm.base import LLMError
 from app.models import Conversation, Message, Persona, Script, TrainingSession
@@ -53,7 +55,7 @@ def require_admin(request: Request, x_admin_token: str = Header(default="")):
     expected = request.app.state.settings.admin_token
     if not expected:
         return
-    if x_admin_token != expected:
+    if not hmac.compare_digest(x_admin_token.encode(), expected.encode()):
         raise HTTPException(status_code=401, detail="Thiếu hoặc sai mã quản trị.")
 
 
@@ -201,7 +203,7 @@ def meta():
         "channels": [{"id": key, "label": label} for key, label in CHANNELS.items() if key != "multi"],
         "agent_channels": [
             {"id": "web", "label": "Web", "live": True, "note": "Kênh đang chạy."},
-            {"id": "telegram", "label": "Telegram", "live": False, "note": "Cùng agent. Telethon gắn ở pha 2."},
+            {"id": "telegram", "label": "Telegram", "live": False, "note": "Có worker Bot API thử riêng qua scripts.telegram_bot; cần token và allowlist, chưa tự bật."},
             {"id": "voice", "label": "Thoại", "live": False, "note": "Cùng agent. Nhận bản ghi. Gọi điện là pha 2."},
         ],
         "goals": [{"id": key, "label": label} for key, label in GOALS.items()],
@@ -222,7 +224,7 @@ def stats(session=Depends(get_db)):
     return {"published_scripts": published, "pending_scripts": pending, "conversations": conversations}
 
 
-@router.post("/conversations")
+@router.post("/conversations", dependencies=[Depends(require_admin)])
 def create_conversation(body: ConversationIn, request: Request, session=Depends(get_db)):
     persona = session.get(Persona, body.persona_id)
     if persona is None:
@@ -259,7 +261,7 @@ def create_conversation(body: ConversationIn, request: Request, session=Depends(
     return _conversation_public(_load_conversation(session, conversation.id))
 
 
-@router.get("/conversations")
+@router.get("/conversations", dependencies=[Depends(require_admin)])
 def list_conversations(session=Depends(get_db)):
     rows = session.scalars(
         select(Conversation).options(selectinload(Conversation.persona)).order_by(Conversation.updated_at.desc()).limit(12)
@@ -283,12 +285,12 @@ def list_conversations(session=Depends(get_db)):
     return items
 
 
-@router.get("/conversations/{conversation_id}")
+@router.get("/conversations/{conversation_id}", dependencies=[Depends(require_admin)])
 def read_conversation(conversation_id: str, session=Depends(get_db)):
     return _conversation_public(_load_conversation(session, conversation_id))
 
 
-@router.post("/conversations/{conversation_id}/messages")
+@router.post("/conversations/{conversation_id}/messages", dependencies=[Depends(require_admin)])
 def post_message(conversation_id: str, body: MessageIn, request: Request, session=Depends(get_db)):
     conversation = _load_conversation(session, conversation_id)
     if conversation.status != "active":
@@ -319,7 +321,7 @@ def post_message(conversation_id: str, body: MessageIn, request: Request, sessio
     return result
 
 
-@router.post("/conversations/{conversation_id}/extract")
+@router.post("/conversations/{conversation_id}/extract", dependencies=[Depends(require_admin)])
 def extract(conversation_id: str, request: Request, session=Depends(get_db)):
     conversation = _load_conversation(session, conversation_id)
     try:
@@ -341,6 +343,8 @@ def scripts(
     roots_only: bool = False,
     session=Depends(get_db),
 ):
+    if status != "published":
+        raise HTTPException(status_code=422, detail="Thư viện công khai chỉ có kịch bản đã duyệt. Bản chờ nằm trong phòng phân tích.")
     if q.strip():
         roots_only = False
     return {
@@ -350,7 +354,7 @@ def scripts(
 
 @router.get("/scripts/{script_id}")
 def script_detail(script_id: str, session=Depends(get_db)):
-    data = get_script(session, script_id)
+    data = get_script(session, script_id, published_only=True)
     if data is None:
         raise HTTPException(status_code=404, detail="Không thấy kịch bản.")
     return data
@@ -370,6 +374,7 @@ def check(body: CheckIn, request: Request, session=Depends(get_db)):
         # The model is down, but the deterministic score still works: never show "Thấp" for an APK + OTP text.
         from app.services.risk import official_notice, safe_advisory, strong_demand
 
+        text = mask_labeled_otp(text)
         explained = score_text(text)
         if (official_notice(text) or safe_advisory(text)) and not strong_demand(text):
             explained = {"score": 0, "level": "thap", "label": "Thấp", "factors": []}
@@ -395,10 +400,10 @@ def check(body: CheckIn, request: Request, session=Depends(get_db)):
         }
 
 
-@router.post("/check/handoff")
+@router.post("/check/handoff", dependencies=[Depends(require_admin)])
 def handoff(body: HandoffIn, request: Request, session=Depends(get_db)):
     created = create_conversation(ConversationIn(persona_id=body.persona_id, channel=body.channel), request, session)
-    result = post_message(created["id"], MessageIn(text=body.text), request, session)
+    result = post_message(created["id"], MessageIn(text=mask_labeled_otp(body.text)), request, session)
     result["conversation"] = _conversation_public(_load_conversation(session, created["id"]))
     return result
 
@@ -429,15 +434,14 @@ def warning_detail(card_id: str, session=Depends(get_db)):
     return {**card, "scripts": [{"id": row.id, "title": row.title, "category": row.category} for row in rows]}
 
 
-@router.get("/intel/graph")
+@router.get("/intel/graph", dependencies=[Depends(require_admin)])
 def intel_graph(session=Depends(get_db), min_sources: int = 1):
     from app.services.intel import build_graph
 
     return build_graph(session, min_sources=min_sources)
 
 
-@router.get("/intel/lookup")
-def intel_lookup(q: str = "", value: str = "", session=Depends(get_db)):
+def _intel_lookup(q: str, value: str, session, *, public_only: bool):
     from app.agent.casefile import harvest_indicators
     from app.services.intel import lookup
 
@@ -449,7 +453,17 @@ def intel_lookup(q: str = "", value: str = "", session=Depends(get_db)):
     if not any(found.get(key) for key in ("bank_accounts", "phones", "urls", "apk", "telegram", "zalo", "crypto_wallets", "remote_ids")) and len(digits) >= 6:
         found["bank_accounts"] = [digits]
         found["phones"] = [digits]
-    return {"query": q, "hits": lookup(session, found)}
+    return {"query": q, "hits": lookup(session, found, public_only=public_only)}
+
+
+@router.get("/intel/lookup")
+def intel_lookup(q: str = "", value: str = "", session=Depends(get_db)):
+    return _intel_lookup(q, value, session, public_only=True)
+
+
+@router.get("/intel/lookup/private", dependencies=[Depends(require_admin)])
+def intel_lookup_private(q: str = "", value: str = "", session=Depends(get_db)):
+    return _intel_lookup(q, value, session, public_only=False)
 
 
 @router.get("/moderation")
@@ -457,6 +471,14 @@ def moderation(session=Depends(get_db), _: None = Depends(require_admin)):
     rows = session.scalars(select(Script).where(Script.status == "pending").order_by(Script.created_at.desc())).all()
     counts = variant_counts(session)
     return [with_target(session, script_public(row, counts.get(row.id, 0))) for row in rows]
+
+
+@router.get("/moderation/{script_id}", dependencies=[Depends(require_admin)])
+def moderation_detail(script_id: str, session=Depends(get_db)):
+    data = get_script(session, script_id, published_only=False)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Không thấy kịch bản.")
+    return data
 
 
 @router.post("/moderation/{script_id}/approve")
@@ -493,7 +515,7 @@ def reject(script_id: str, session=Depends(get_db), _: None = Depends(require_ad
     return data
 
 
-@router.post("/demo/start")
+@router.post("/demo/start", dependencies=[Depends(require_admin)])
 def start_demo(request: Request, session=Depends(get_db), id: str = ""):
     demo = DEMOS.get(id) or DEMO
     created = create_conversation(ConversationIn(persona_id=demo["persona_id"], channel=demo["channel"]), request, session)
@@ -550,12 +572,12 @@ def demo_reset(session=Depends(get_db), _: None = Depends(require_admin)):
     return {"conversations": removed_conversations, "scripts": removed_scripts}
 
 
-@router.get("/conversations/{conversation_id}/dossier")
+@router.get("/conversations/{conversation_id}/dossier", dependencies=[Depends(require_admin)])
 def conversation_dossier(conversation_id: str, session=Depends(get_db)):
     return build_dossier(session, _load_conversation(session, conversation_id))
 
 
-@router.get("/intel/destinations")
+@router.get("/intel/destinations", dependencies=[Depends(require_admin)])
 def intel_destinations(format: str = "json", session=Depends(get_db)):
     rows = collect_destinations(session)
     if format == "csv":

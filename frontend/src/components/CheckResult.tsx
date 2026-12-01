@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, type CheckResult as CheckResultData, type IntelHit } from '../lib/api'
 import { RiskGauge } from './Intel'
-import { Button } from './ui'
+import { Banner, Button } from './ui'
 
 export function CheckResult({
   result,
@@ -40,8 +40,11 @@ export function CheckResult({
 
   return (
     <div className="space-y-3">
+      {result.degraded && <div role="status"><Banner tone="warn">AI tạm thời chưa phản hồi. Honeypot mới kiểm tra bằng các dấu hiệu có sẵn.</Banner></div>}
       <section className="dossier rounded-3xl p-5">
-        {factors.length > 0 ? (
+        {result.degraded && result.verdict === 'unclear' && result.risk === 'thap' ? (
+          <p className="font-semibold">Chưa đủ thông tin để đánh giá mức rủi ro.</p>
+        ) : factors.length > 0 ? (
           <RiskGauge risk={{ score, level: result.risk, label: result.risk_label, factors }} />
         ) : (
           <>

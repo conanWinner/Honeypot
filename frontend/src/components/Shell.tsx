@@ -6,6 +6,7 @@ import { cn } from '../lib/utils'
 
 const desktop = [
   { to: '/', label: 'Trang chủ', end: true },
+  { to: '/gioi-thieu', label: 'Giới thiệu', end: false },
   { to: '/luyen-tap', label: 'Luyện tập', end: false },
   { to: '/canh-bao', label: 'Cảnh báo', end: false },
   { to: '/xu-huong', label: 'Xu hướng', end: false },
@@ -94,13 +95,14 @@ export function Shell() {
         <Outlet context={state} />
       </main>
       <div className="fixed inset-x-0 bottom-14 z-30 flex print:hidden items-center justify-between gap-3 border-t border-line/70 bg-[#f7f1e6] px-3 py-1 text-[11px] text-ink-soft md:hidden">
-        <Link to="/phan-tich" className="underline">
+        <Link to="/gioi-thieu" className="shrink-0 whitespace-nowrap underline">Giới thiệu</Link>
+        <Link to="/phan-tich" className="shrink-0 whitespace-nowrap underline">
           Phòng phân tích
         </Link>
-        <Link to="/xu-huong" className="underline">
+        <Link to="/xu-huong" className="shrink-0 whitespace-nowrap underline">
           Xu hướng
         </Link>
-        {health?.llm.mock && <span className="truncate">Chế độ mô phỏng — chưa gắn khóa model</span>}
+        {health?.llm.mock && <span className="hidden truncate sm:block">Chế độ mô phỏng — chưa gắn khóa model</span>}
       </div>
       <nav className="fixed inset-x-0 bottom-0 z-30 grid print:hidden grid-cols-4 border-t border-line bg-[#f7f1e6] md:hidden">
         {mobile.map((link) => {
@@ -122,7 +124,7 @@ export function Shell() {
       </nav>
       <footer className="mx-auto hidden max-w-6xl print:hidden items-center justify-between px-4 pb-8 text-xs text-ink-soft md:flex">
         <span className="inline-flex items-center gap-2">
-          <Shield size={14} /> Honeypot — nhận diện lừa đảo, luyện phản xạ, và giữ kịch bản cho người sau.
+          <Shield size={14} /> Honeypot — agent hỗ trợ bạn, kiến thức bảo vệ cộng đồng.
         </span>
         <span>{health?.llm.mock ? 'Chế độ mô phỏng — chưa gắn khóa model' : 'Anti-fraud · hạn sơ khảo 03/12/2026'}</span>
       </footer>
