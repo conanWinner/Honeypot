@@ -51,7 +51,12 @@ def test_level_rules():
     assert risk.level_of({"doi_tien"}) == 1
     assert risk.level_of({"doi_ma"}) == 2
     assert risk.level_of({"doi_tien", "giuc_gap"}) == 2
-    assert risk.level_of({"doi_tien", "giuc_gap", "gia_danh"}) == 3
+    # Naming a brand is context only.
+    assert risk.level_of({"bam_link", "gia_danh"}) == 1
+    assert risk.level_of({"doi_tien", "giuc_gap", "gia_danh"}) == 2
+    assert risk.level_of({"doi_tien", "giuc_gap", "co_lap"}) == 3
+    # A lure plus moving to another channel, no direct demand yet.
+    assert risk.level_of({"loi_bat_thuong", "chuyen_kenh"}) == 2
     assert risk.level_of({"da_xac_minh"}) == 3
 
 

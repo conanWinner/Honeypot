@@ -4,6 +4,26 @@
 >
 > Quy ước: **A** là kẻ lừa đảo, **B** là nạn nhân do agent đóng, **T** là kênh chat (Telegram, Zalo).
 
+## Trạng thái triển khai (02/12/2026)
+
+Đã làm đủ 6 đợt trên nhánh `agent-b`. Kết quả đo ở [danh-gia-agent-B.md](danh-gia-agent-B.md).
+
+| Đợt | Trạng thái | Ghi chú |
+|---|---|---|
+| 1. Đo bản cũ | Xong | 29 thẻ (25 demo + 4 không lừa đảo), A giả lập phản ứng, model chấm khác model của B |
+| 2. Lần gọi chính | Xong, giữ | Thắng bản cũ ở hầu hết chỉ số; xem bảng so sánh |
+| 3. Gom tin, Telegram | Xong phần mã và kiểm giả lập | Chưa thử với tài khoản Telegram thật |
+| 4. Lưu trữ, màn hình demo | Xong | `backend/app/static/demo.html`, e2e Playwright |
+| 5. Thu thập kịch bản | Xong | Quyền dùng dữ liệu, che dữ liệu, hai bước |
+| 6. Thu gọn | Xong | Tag `truoc-thu-gon`, `pg_dump` trước khi chuyển, chuyển thử trên bản sao database thật |
+
+**Khác với bản kế hoạch:**
+- Tên bảng thực tế: `agent_personas`, `chats`, `chat_messages` (thay cho `personas`, `conversations`, `messages`, để không đụng bảng cũ trong lúc chạy song song). Cột mức nguy cơ là `chats.risk_level` và `risk_labels`, `risk_history`.
+- Thêm `chats.draft_script_id` và `collect_result` để một hội thoại chỉ có một bản nháp và để demo hiện kết quả thu thập.
+- Model cho lần gọi chính vẫn là `cx/gpt-6-luna`. Gemini 3.5 Flash Lite nhanh hơn 5 lần (2 giây) nhưng hết hạn mức ngay khi chạy đo, nên không dùng làm model chính; có thể đổi bằng `B_MODEL`.
+- A giả lập dùng Gemini Flash Lite, dự phòng `gpt-6-luna`. Model `gpt-5.6-luna` và Claude qua router từ chối đóng kẻ lừa.
+- Câu hỏi đã chốt: (1) B chỉ dùng vai được chọn hoặc vai của thẻ, chưa tự đổi vai; (2) giữ 48 kịch bản; (3) biến thể được lưu thành dòng chờ duyệt; (4) giữ router; (5) gỡ `/check`; (6) làm trước hạn; (7) `/donggop` có ngay.
+
 ## Mục lục
 
 0. [Thay đổi sau góp ý](#0-thay-đổi-sau-góp-ý)

@@ -60,10 +60,15 @@ def quote_in(quote: str, source: str) -> bool:
     return hits / len(windows) >= 0.6
 
 
+# Claiming a brand or an agency is context, not pressure: real brand messages do it too
+# (measured on the public SMS set: telco promos were all tagged gia_danh + bam_link).
+CONTEXT = {"gia_danh"}
+
+
 def level_of(labels: set[str]) -> int:
     demands_unusual = labels & set(UNUSUAL_DEMANDS)
     demands_plausible = labels & set(PLAUSIBLE_DEMANDS)
-    pressure = labels & (set(MANIPULATION) | set(CONTRADICTION))
+    pressure = labels & ((set(MANIPULATION) - CONTEXT) | set(CONTRADICTION))
     if "da_xac_minh" in labels:
         return 3
     if (demands_unusual or demands_plausible) and len(pressure) >= 2:
@@ -72,7 +77,9 @@ def level_of(labels: set[str]) -> int:
         return 2
     if demands_plausible and pressure:
         return 2
-    if pressure or demands_plausible:
+    if len(pressure) >= 2:
+        return 2
+    if pressure or demands_plausible or labels & CONTEXT:
         return 1
     return 0
 
