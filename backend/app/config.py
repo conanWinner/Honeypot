@@ -84,6 +84,28 @@ class Settings(BaseSettings):
     telegram_allowed_user_ids: str = ""
     telegram_business_enabled: bool = False
     log_level: str = "INFO"
+    # Agent B (docs/ke-hoach-agent-B.md).
+    b_temperature: float = 0.6
+    # Model for B's main call. Empty = the persona role model (MODEL_PERSONA), with its fallback.
+    b_model: str = ""
+    b_timeout: float = 20
+    # Gather consecutive A messages: wait for this much quiet, at most b_gather_max_s from the first one.
+    b_quiet_s: float = 4
+    b_gather_max_s: float = 12
+    # From A's first message in a batch to B's send. Past it, B sends a short holding line.
+    b_deadline_s: float = 40
+    # 1 = human-like reading and typing pauses, 0 = none (tests, eval).
+    b_typing_scale: float = 1.0
+    # Collect a new script after A has been quiet this long.
+    b_idle_collect_s: float = 600
+    # Compare with pending drafts too, so two chats about one new scam make one row. The eval turns this off
+    # so one run's draft cannot be the "known" script for the next run.
+    b_collect_include_pending: bool = True
+    # Model that judges B in the eval. Must differ from B's model.
+    model_judge: str = "cx/gpt-5.6-luna"
+    # Scammer simulator. Several models refuse to play a scammer; these two do (tested 01/12/2026).
+    b_sim_model: str = "gemini/gemini-3.5-flash-lite"
+    b_sim_fallback: str = "cx/gpt-6-luna"
     # Limits on POST /api/*. Requests carrying the right X-Admin-Token skip them. 0 = no limit.
     rate_limit_enabled: bool = True
     rate_llm_per_minute: int = 10
