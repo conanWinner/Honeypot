@@ -441,6 +441,7 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
             allowed.add(memory["ma_gia"])
     earlier = [m.content for m in history(session, chat.id, 40) if m.role == "B"]
     split = bool(getattr(settings, "b_split_analysis", True))
+    stream_used = False
     if not split:
         analysis_future = None
         analysis_ready = None
@@ -459,7 +460,20 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
     for attempt in range(2):
         t0 = time.perf_counter()
         try:
-            candidate = _call(provider, context, settings, feedback) if split else _call_full(provider, context, settings, feedback)
+            candidate = None
+            if attempt == 0 and not split and getattr(settings, "b_stream", False) and not getattr(provider, "is_mock", False):
+                from app.agentb import stream as stream_mod
+
+                streamed = stream_mod.start(settings, context)
+                if streamed is not None:
+                    streamed.reply_ready.wait(timeout=float(getattr(settings, "b_timeout", 20)) + 2)
+                    if streamed.reply:
+                        candidate = BReply(muc_tieu=streamed.reply["muc_tieu"], tra_loi=streamed.reply["tra_loi"])
+                        analysis_future = streamed.analysis
+                        stream_used = True
+            if candidate is None:
+                candidate = _call(provider, context, settings, feedback) if split else _call_full(provider, context, settings, feedback)
+                stream_used = False
         except LLMError as exc:
             timings.append({"buoc": f"goi_chinh_{attempt + 1}", "ms": int((time.perf_counter() - t0) * 1000), "loi": type(exc).__name__})
             log.warning("Lần gọi chính của B lỗi: %s", exc)
@@ -491,10 +505,13 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
         reply = fallback_line(profile, earlier, f"{chat.id}:{chat.turn}")
         if out is None:
             out = BReply(muc_tieu="tu_nhien", tra_loi=reply)
-    if not split and isinstance(out, BTurn):
+    if not split and stream_used and isinstance(out, BReply):
+        pass  # analysis arrives through the stream's future
+    elif not split and isinstance(out, BTurn):
         full = out.model_dump()
         analysis_ready = {"out": {k: full.get(k) for k in ("hanh_vi", "rut_nhan", "thong_tin_moi", "du_doan")}, "ms": 0}
     elif not split:
+        analysis_future = None
         analysis_ready = {"out": None, "ms": 0}
     out_dict = out.model_dump()
     out_dict["tra_loi"] = reply
@@ -564,6 +581,10 @@ def finish_analysis(draft: Draft, turn: int, wait_s: float) -> None:
     draft.facts = out.get("thong_tin_moi") or []
     if out.get("du_doan"):
         draft.memory["du_doan"] = out["du_doan"]
+    if out.get("tu_nhan") and not draft.out.get("tu_nhan"):
+        draft.memory["tu_nhan"] = (draft.memory.get("tu_nhan") or []) + [str(item)[:160] for item in out["tu_nhan"][:3]]
+    if out.get("goi_toi_la") and not draft.memory.get("goi_toi_la"):
+        draft.memory["goi_toi_la"] = str(out["goi_toi_la"])[:20]
     draft.out.update({k: out.get(k) for k in ("hanh_vi", "rut_nhan", "thong_tin_moi", "du_doan")})
     draft.trace.update(
         {
