@@ -484,3 +484,45 @@ def test_model_time_counts_towards_typing_pause(app, factory, fast_settings, mon
         time.sleep(0.05)
     # quiet 0.3 + model 1.0 + remaining pause 0.2, not quiet + model + full 1.2 pause.
     assert time.monotonic() - started < 2.4
+
+
+def _sse(text: str, pieces: int = 7) -> bytes:
+    import json as _json
+
+    step = max(1, len(text) // pieces)
+    chunks = [text[i : i + step] for i in range(0, len(text), step)]
+    lines = [f"data: {_json.dumps({'choices': [{'delta': {'content': c}}]}, ensure_ascii=False)}\n\n" for c in chunks]
+    return ("".join(lines) + "data: [DONE]\n\n").encode()
+
+
+def test_stream_releases_reply_then_analysis(monkeypatch):
+    import httpx as _httpx
+
+    from app.agentb import stream as stream_mod
+
+    body = (
+        '{"hanh_vi":[{"nhan":"doi_tien","bang_chung":"chuyển tiền gấp"}],"muc_tieu":"tai_khoan",'
+        '"tra_loi":"Ơ chuyển vào \\"số nào\\" hả cháu?","du_doan":{"chieu":"giả công an","do_tin":0.8},'
+        '"rut_nhan":[],"thong_tin_moi":[],"tu_nhan":["con gái học lớp 9"],"goi_toi_la":"bà"}'
+    )
+    real = _httpx.Client
+    monkeypatch.setattr(stream_mod.httpx, "Client", lambda **kw: real(transport=_httpx.MockTransport(lambda req: _httpx.Response(200, content=_sse(body))), **kw))
+    settings = Settings(_env_file=None, llm_api_key="k", openai_base_url="http://router/v1")
+    result = stream_mod.start(settings, {"tin_moi_cua_A": ["x"]})
+    assert result.reply_ready.wait(5)
+    assert result.reply["tra_loi"] == 'Ơ chuyển vào "số nào" hả cháu?' and result.reply["muc_tieu"] == "tai_khoan"
+    analysis = result.analysis.result(5)["out"]
+    assert analysis["hanh_vi"][0]["nhan"] == "doi_tien" and analysis["du_doan"]["chieu"] == "giả công an"
+    assert analysis["tu_nhan"] == ["con gái học lớp 9"]
+
+
+def test_stream_failure_returns_no_reply(monkeypatch):
+    import httpx as _httpx
+
+    from app.agentb import stream as stream_mod
+
+    real = _httpx.Client
+    monkeypatch.setattr(stream_mod.httpx, "Client", lambda **kw: real(transport=_httpx.MockTransport(lambda req: _httpx.Response(503, content=b"down")), **kw))
+    result = stream_mod.start(Settings(_env_file=None, llm_api_key="k", openai_base_url="http://router/v1"), {})
+    assert result.reply_ready.wait(5) and result.reply is None
+    assert result.analysis.result(5)["out"] is None

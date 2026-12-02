@@ -97,6 +97,9 @@ class Settings(BaseSettings):
     # secrets recorded) but about 9 s. True: reply and analysis in parallel, about 6 s. The runner hides
     # model time inside the human-like typing pause either way.
     b_split_analysis: bool = False
+    # Single-call mode: stream the answer and send the reply once `tra_loi` is complete. About 2.5 s faster,
+    # but probed less in the eval of 02/12/2026 (about 55% vs 65% of secrets), so off by default.
+    b_stream: bool = False
     b_timeout: float = 20
     # Gather consecutive A messages: wait for this much quiet, at most b_gather_max_s from the first one.
     b_quiet_s: float = 4
