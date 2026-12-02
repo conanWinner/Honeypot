@@ -38,7 +38,7 @@ Có 48 kịch bản sẵn (`app/data/scripts.py` 33 cái, `scripts_2026.py` 15 c
 
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
-| `id` | str(40) | `mac-dinh` (vai chung, tự đổi tuổi và giới theo cách A gọi) cùng 8 vai mẫu (`ba-nam`, `ong-sau`, `minh-sv`, …) |
+| `id` | str(40) | `mac-dinh` (agent chung, tự nhận tuổi và giới theo cách A gọi) cùng 8 vai mẫu để thử (`ba-nam`, `ong-sau`, `minh-sv`, …). Chat của chủ tài khoản tự khai mang `persona_id = chu-tai-khoan` (không có dòng trong bảng này) |
 | `name` | str(80) | Tên hiển thị |
 | `profile` | JSON | Toàn bộ thẻ vai, xem bên dưới |
 | `is_default` | bool | Vai mặc định |
@@ -49,6 +49,7 @@ Các trường trong `profile`:
 - **Xưng hô:** `xung_ho`, `goi_nguoi_la`.
 - **Tính cách:** `ranh_cong_nghe` (thấp / vừa / cao), `tinh_cach`, `hoan_canh`, `cach_nhan`.
 - **Vai chung:** `linh_hoat`, chỉ vai chung mới có.
+- **Chủ tài khoản tự khai:** `nguon = chu_tai_khoan`, `mo_ta_cua_chu`.
 - **Thông tin giả, đưa ra khi A đòi:** `thong_tin_gia` gồm `ho_ten`, `sdt`, `ngan_hang`, `so_tk`, `cccd`, `dia_chi`.
 - **Câu nhắn mẫu:** `vi_du`, tùy chọn.
 
@@ -131,7 +132,7 @@ Chỉ bảng này được tính là bằng chứng mạnh: một giá trị đ�
 
 | Bảng | Khóa | Trường chính |
 |---|---|---|
-| `telegram_inboxes` (chế độ chuyển tiếp) | `chat_id` | `active`, `consent_at`, `b_chat_id`, `contribute` (bật bằng lệnh `/donggop`) |
+| `telegram_inboxes` (chế độ chuyển tiếp, kiêm hồ sơ người dùng) | `chat_id` | `active`, `consent_at`, `b_chat_id`, `contribute` (bật bằng lệnh `/donggop`), `owner_profile` (B đóng vai ai khi trả lời thay người này, từ `/vai`), `owner_setup` (câu trả lời dở dang khi đang hỏi) |
 | `telegram_business_chats` (B trả lời thay chủ tài khoản) | (`connection_id`, `peer_id`) | `owner_id`, `active`, `last_update`, `b_chat_id` |
 | `telegram_business_receipts` | (`connection_id`, `peer_id`, `message_id`) | Chống xử lý trùng một tin |
 | `telegram_deliveries` | `update_id` | `chat_id`, `reply`, `kind`, `status` (`pending` hoặc đã gửi) |

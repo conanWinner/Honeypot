@@ -42,6 +42,10 @@ class TelegramInbox(Base):
     b_chat_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     # /donggop: the user allows their chats to become library drafts.
     contribute: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Who B plays when it answers for this user (gender, age, short description), from /vai.
+    owner_profile: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Answers so far while /vai is asking its questions: {"buoc": "gioi" | "tuoi" | "mo_ta", ...}.
+    owner_setup: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
 
 class TelegramBusinessChat(Base):

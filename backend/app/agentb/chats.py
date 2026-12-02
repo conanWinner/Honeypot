@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app.agentb import intel as intel_mod
 from app.agentb import risk
-from app.agentb.personas import DEFAULT_ID, generate_profile
+from app.agentb.personas import DEFAULT_ID, OWNER_ID, generate_profile
 from app.models import AgentPersona, Chat, ChatMessage, Script
 
 
@@ -26,8 +26,12 @@ def create_chat(
     external_chat_id: str = "",
     demo_card_id: str = "",
     data_use: str = "",
+    profile: dict | None = None,
 ) -> Chat:
-    if persona_desc.strip():
+    if profile:
+        profile = dict(profile)
+        persona_id = OWNER_ID
+    elif persona_desc.strip():
         profile = generate_profile(persona_desc, provider)
         persona_id = "tu-mo-ta"
     else:

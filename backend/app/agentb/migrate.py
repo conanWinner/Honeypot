@@ -66,6 +66,13 @@ def migrate(engine) -> list[str]:
             with engine.begin() as conn:
                 conn.execute(text(f"ALTER TABLE {table} DROP COLUMN conversation_id"))
             done.append(f"bỏ cột {table}.conversation_id")
+    if "telegram_inboxes" in tables:
+        have = {c["name"] for c in inspector.get_columns("telegram_inboxes")}
+        for column in ("owner_profile", "owner_setup"):
+            if column not in have:
+                with engine.begin() as conn:
+                    conn.execute(text(f"ALTER TABLE telegram_inboxes ADD COLUMN {column} JSON"))
+                done.append(f"thêm cột telegram_inboxes.{column}")
     cascade = " CASCADE" if engine.dialect.name == "postgresql" else ""
     for table in OLD_TABLES:
         if table in tables:

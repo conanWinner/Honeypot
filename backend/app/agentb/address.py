@@ -28,19 +28,32 @@ _ROLE = {
 }
 _OLDER = {"ông", "bà", "bác", "chú", "cô"}
 
-# Identity the generic card takes on, keyed by the term A uses for it.
+# Identity the generic card takes on, keyed by the term A uses for it: (gender, age, job).
 _FLEX = {
-    "ông": {"gioi": "nam", "tuoi": 67, "ten": "Sáu", "ho_ten": "Nguyễn Văn Sáu", "nghe": "về hưu, ở nhà trông cháu"},
-    "bà": {"gioi": "nữ", "tuoi": 68, "ten": "Lụa", "ho_ten": "Trần Thị Lụa", "nghe": "về hưu, ở nhà trông cháu"},
-    "bác": {"tuoi": 60},
-    "chú": {"gioi": "nam", "tuoi": 52, "ten": "Hùng", "ho_ten": "Lê Văn Hùng", "nghe": "chạy xe công nghệ"},
-    "cô": {"gioi": "nữ", "tuoi": 52},
-    "anh": {"gioi": "nam", "tuoi": 38, "ten": "Tuấn", "ho_ten": "Phạm Văn Tuấn", "nghe": "thợ sửa xe máy"},
-    "chị": {"gioi": "nữ", "tuoi": 45},
-    "em": {"tuoi": 24, "nghe": "nhân viên bán hàng"},
-    "cháu": {"tuoi": 19, "nghe": "sinh viên năm nhất"},
-    "bạn": {"tuoi": 27},
+    "ông": ("nam", 67, "về hưu, ở nhà trông cháu"), "bà": ("nữ", 68, "về hưu, ở nhà trông cháu"),
+    "bác": ("", 60, "về hưu, thỉnh thoảng bán hàng nhỏ"), "chú": ("nam", 52, "chạy xe công nghệ"),
+    "cô": ("nữ", 52, "bán tạp hóa nhỏ đầu ngõ"), "anh": ("nam", 38, "thợ sửa xe máy"),
+    "chị": ("nữ", 45, "bán tạp hóa nhỏ đầu ngõ"), "em": ("", 24, "nhân viên bán hàng"),
+    "cháu": ("", 19, "sinh viên năm nhất"), "bạn": ("", 27, "nhân viên văn phòng"),
 }
+# Fake names that match gender and age, so the card never says "Thị" for a man.
+_NAMES = {
+    ("nam", "gia"): ("Sáu", "Nguyễn Văn Sáu"), ("nữ", "gia"): ("Lụa", "Trần Thị Lụa"),
+    ("nam", "trung"): ("Hùng", "Lê Văn Hùng"), ("nữ", "trung"): ("Hạnh", "Phạm Thị Hạnh"),
+    ("nam", "tre"): ("Khang", "Trần Minh Khang"), ("nữ", "tre"): ("Ngọc", "Nguyễn Thị Ngọc"),
+}
+NEUTRAL_NAME = ("An", "Trần Minh An")
+_SWAP = {"chị": "anh", "anh": "chị", "cô": "chú", "chú": "cô", "bà": "ông", "ông": "bà"}
+
+
+def name_for(gender: str, age) -> tuple[str, str]:
+    try:
+        age = int(age or 0)
+    except (TypeError, ValueError):
+        age = 0
+    band = "gia" if age >= 58 else "trung" if age >= 30 else "tre"
+    return _NAMES.get((gender, band), NEUTRAL_NAME)
+
 
 _W = r"(?<![\wÀ-ỹ])"  # word start that also works for Vietnamese letters
 _E = r"(?![\wÀ-ỹ])"
@@ -110,19 +123,23 @@ def is_flexible(profile: dict, persona_id: str = "") -> bool:
     return bool(profile.get("linh_hoat")) or persona_id == DEFAULT_ID
 
 
+def _age(profile: dict) -> int:
+    try:
+        return int(profile.get("tuoi") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def adapt_profile(profile: dict, goi_b: str) -> dict:
     """Generic card: become the person A thinks it is talking to."""
-    change = _FLEX.get(goi_b)
-    if not change:
+    if goi_b not in _FLEX:
         return profile
+    gender, age, job = _FLEX[goi_b]
+    gender = gender or (profile.get("gioi") or "")
     card = dict(profile)
-    fake = dict(card.get("thong_tin_gia") or {})
-    for key, value in change.items():
-        if key == "ho_ten":
-            fake["ho_ten"] = value
-        else:
-            card[key] = value
-    card["thong_tin_gia"] = fake
+    card.update({"gioi": gender, "tuoi": age, "nghe": job})
+    card["ten"], full = name_for(gender, age)
+    card["thong_tin_gia"] = {**(card.get("thong_tin_gia") or {}), "ho_ten": full}
     return card
 
 
@@ -131,15 +148,29 @@ def _fits(profile: dict, term: str) -> bool:
     own_gender = (profile.get("gioi") or "").strip().lower()
     if gender and own_gender and gender != own_gender:
         return False
-    try:
-        own_age = int(profile.get("tuoi") or 0)
-    except (TypeError, ValueError):
-        own_age = 0
+    own_age = _age(profile)
     return not own_age or not age or abs(own_age - age) <= 22
 
 
+def _own_term(profile: dict, goi_b: str) -> str:
+    """A fixed identity that A got wrong: the nearest term that fits it."""
+    swapped = _SWAP.get(goi_b, goi_b)
+    if swapped != goi_b and _fits(profile, swapped):
+        return swapped
+    gender, age = (profile.get("gioi") or "").lower(), _age(profile)
+    if not age:
+        return "tôi"
+    if age >= 58:
+        return {"nam": "ông", "nữ": "bà"}.get(gender, "bác")
+    if age >= 42:
+        return {"nam": "chú", "nữ": "cô"}.get(gender, "tôi")
+    if age >= 25:
+        return {"nam": "anh", "nữ": "chị"}.get(gender, "tôi")
+    return "em"
+
+
 def _address_for_a(me: str, a_self: str, a_name: str, profile: dict) -> tuple[str, bool]:
-    """B's word for A given B's own word. Returns (word, guessed)."""
+    """B's word for A given B's own word. Returns (word, guessed); '' means do not address A yet."""
     if me in ("ông", "bà"):
         return (a_self if a_self in ("cháu", "con", "em") else "cháu"), False
     if me in ("bác", "chú", "cô"):
@@ -157,17 +188,25 @@ def _address_for_a(me: str, a_self: str, a_name: str, profile: dict) -> tuple[st
     card = _single(profile.get("goi_nguoi_la", ""))
     if card and card not in ("tôi", "mình", me):
         return card, True
-    return "anh", True
+    if me == "em":
+        return "anh", True
+    return "", True
 
 
 def plan(profile: dict, persona_id: str, a_text: str, memory: dict, a_name: str = "", model_hint: str = "") -> tuple[dict, dict]:
-    """Return (plan, profile_for_this_turn). plan = {toi_xung, goi_A, goi_B, ly_do, khoa, doan}."""
+    """Return (plan, profile_for_this_turn).
+
+    plan = {toi_xung, goi_A, goi_B, A_xung, ly_do, khoa, doan, dinh_chinh}. goi_A '' means
+    B does not know who A is yet and should not address A with a kin word.
+    """
     locked = memory.get("xung_ho") or {}
     if locked.get("khoa"):
         card = adapt_profile(profile, locked.get("goi_B", "")) if is_flexible(profile, persona_id) else profile
+        locked = {**locked, "dinh_chinh": ""}  # a correction is said once, on the first turn
         if locked.get("doan") and _gender_from_name(a_name) and locked["toi_xung"] in ("em", "cháu", "tôi"):
             word, guessed = _address_for_a(locked["toi_xung"], locked.get("A_xung", ""), a_name, card)
             locked = {**locked, "goi_A": word, "doan": guessed}
+        card = {**card, "xung_ho": locked["toi_xung"], "goi_nguoi_la": locked["goi_A"]}
         return locked, card
     seen = detect(a_text)
     goi_b = seen["goi_B"] or _single(model_hint)
@@ -176,28 +215,37 @@ def plan(profile: dict, persona_id: str, a_text: str, memory: dict, a_name: str 
     a_self = seen["A_xung"]
     flexible = is_flexible(profile, persona_id)
     card = adapt_profile(profile, goi_b) if (flexible and goi_b) else profile
-    own = _single(card.get("xung_ho", "")) or "tôi"
-    if goi_b and (flexible or _fits(card, goi_b)):
+    correction = ""
+    if not goi_b:
+        me = _single(card.get("xung_ho", "")) or "tôi"
+        why = "A chưa gọi B bằng từ nào"
+    elif flexible or _fits(card, goi_b):
         me = "mình" if goi_b == "bạn" else goi_b
         why = f"A gọi B là '{goi_b}'"
     else:
-        me = own
-        why = f"theo hồ sơ (A gọi '{goi_b}' không hợp tuổi/giới)" if goi_b else "theo hồ sơ (A chưa gọi B)"
+        me = _own_term(card, goi_b)
+        why = f"A gọi B là '{goi_b}' nhưng B là {card.get('gioi') or '?'} {_age(card) or '?'} tuổi"
+        correction = (
+            f"A tưởng bạn là '{goi_b}' nhưng bạn là {card.get('gioi') or ''} {_age(card) or ''} tuổi. "
+            "Lượt này đính chính nhẹ MỘT lần như người thật (ví dụ: 'tôi là đàn ông mà', 'cô năm nay mới hai mươi thôi'), rồi nói tiếp chuyện."
+        )
     you, guessed = _address_for_a(me, a_self, a_name, card)
-    out = {"toi_xung": me, "goi_A": you, "goi_B": goi_b, "A_xung": a_self, "ly_do": why, "khoa": bool(goi_b), "doan": guessed}
-    card = dict(card)
-    card["xung_ho"], card["goi_nguoi_la"] = me, you
+    out = {"toi_xung": me, "goi_A": you, "goi_B": goi_b, "A_xung": a_self, "ly_do": why, "khoa": bool(goi_b), "doan": guessed, "dinh_chinh": correction}
+    card = {**card, "xung_ho": me, "goi_nguoi_la": you}
     return out, card
 
 
 def check(reply: str, plan_: dict) -> list[str]:
     """Address words the reply must not use under this plan."""
     me, you = plan_.get("toi_xung", ""), plan_.get("goi_A", "")
-    if not me or not you:
+    if not me:
         return []
     body = reply or ""
     issues = []
-    allowed = {me, you}
+    allowed = {me, you} - {""}
+    if plan_.get("dinh_chinh"):
+        # Correcting A has to quote A's word ("tôi đâu phải chị"), so it is allowed this turn.
+        allowed |= {plan_.get("goi_B", ""), "tôi"} - {""}
     for term in KIN:
         if term in allowed:
             continue
@@ -205,10 +253,11 @@ def check(reply: str, plan_: dict) -> list[str]:
         if re.search(pattern, body) and not re.search(rf"(?i){_W}(con|nhà|của\s+tôi|bố|mẹ|vợ|chồng)\s+{term}{_E}", body):
             issues.append(f"xung_ho_sai:{term}")
             break
-    if me not in ("tôi", "mình") and re.search(rf"(?i){_W}tôi{_E}", body):
+    if me not in ("tôi", "mình") and "tôi" not in allowed and re.search(rf"(?i){_W}tôi{_E}", body):
         issues.append("xung_ho_tron:tôi")
     return issues
 
 
 def feedback_note(plan_: dict) -> str:
-    return f"Xưng hô bắt buộc: tự xưng '{plan_['toi_xung']}', gọi A là '{plan_['goi_A']}'. Không dùng từ xưng hô nào khác, không gọi A bằng từ A dùng để gọi bạn."
+    you = f"gọi A là '{plan_['goi_A']}'" if plan_.get("goi_A") else "CHƯA gọi A bằng từ xưng hô nào (viết câu không cần gọi A)"
+    return f"Xưng hô bắt buộc: tự xưng '{plan_['toi_xung']}', {you}. Không dùng từ xưng hô nào khác, không gọi A bằng từ A dùng để gọi bạn."

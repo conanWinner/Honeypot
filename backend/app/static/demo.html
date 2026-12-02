@@ -73,7 +73,11 @@ pre { white-space: pre-wrap; font-size: 12px; background: var(--bg); padding: 8p
   <select id="card"></select>
   <label for="persona">Vai B</label>
   <select id="persona"></select>
-  <input id="desc" placeholder="hoặc mô tả vai: sinh viên cần việc làm thêm">
+  <span id="ownerBox" hidden>
+    <select id="gioi" aria-label="Giới tính"><option value="">Giới tính?</option><option value="nam">Nam</option><option value="nữ">Nữ</option></select>
+    <input id="tuoi" type="number" min="10" max="100" placeholder="Tuổi?" aria-label="Tuổi" style="width:76px">
+    <input id="desc" placeholder="mô tả sơ bộ (tùy chọn): bán tạp hóa, ít rành điện thoại">
+  </span>
   <button class="primary" id="startAuto">Xem tự động</button>
   <button id="startManual">Tự chat</button>
   <button id="pause" disabled>Tạm dừng</button>
@@ -140,7 +144,12 @@ async function init() {
       `<optgroup label="Có trong thư viện (20)">${known.map((c) => `<option value="${c.id}">${esc(c.id + " · " + c.title)}</option>`).join("")}</optgroup>` +
       `<optgroup label="Chưa có trong thư viện (5)">${fresh.map((c) => `<option value="${c.id}">${esc(c.id + " · " + c.title)}</option>`).join("")}</optgroup>`;
     const personas = await api("/api/b/personas");
-    $("persona").innerHTML = `<option value="">(theo kịch bản / mặc định)</option>` + personas.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+    const generic = personas.filter((p) => p.is_default), samples = personas.filter((p) => !p.is_default);
+    $("persona").innerHTML = generic.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("") +
+      `<option value="__owner">Thông tin của tôi (trả lời vài câu)</option>` +
+      `<option value="">Vai mẫu theo kịch bản đã chọn</option>` +
+      `<optgroup label="Vai mẫu để thử">${samples.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join("")}</optgroup>`;
+    $("persona").onchange = () => { $("ownerBox").hidden = $("persona").value !== "__owner"; };
   } catch (e) { showErr(e); }
 }
 
@@ -151,7 +160,13 @@ async function start(isAuto) {
   const card = $("card").value;
   if (isAuto && !card) { showErr(new Error("Chế độ xem tự động cần chọn một kịch bản.")); return; }
   try {
-    const created = await api("/api/b/chats", { method: "POST", body: JSON.stringify({ demo_card_id: card, persona_id: $("persona").value, persona_desc: $("desc").value }) });
+    const body = { demo_card_id: card, persona_id: $("persona").value };
+    if (body.persona_id === "__owner") {
+      const tuoi = parseInt($("tuoi").value, 10);
+      if (!$("gioi").value || !(tuoi >= 10 && tuoi <= 100)) { showErr(new Error("Trả lời giới tính và tuổi để agent biết mình là ai.")); ($("gioi").value ? $("tuoi") : $("gioi")).focus(); return; }
+      body.persona_id = ""; body.owner = { gioi: $("gioi").value, tuoi, mo_ta: $("desc").value };
+    }
+    const created = await api("/api/b/chats", { method: "POST", body: JSON.stringify(body) });
     if (mine !== gen) return;
     chat = created;
   } catch (e) { showErr(e); return; }
@@ -206,10 +221,13 @@ function render(c) {
   const r = c.risk || {}; const lv = $("level"); lv.className = "level lv" + (r.level || 0); lv.textContent = `Mức ${r.level || 0}: ${r.name || ""}`;
   $("levelWhy").textContent = (r.labels || []).map((l) => l.ten).slice(0, 3).join(" · ");
   const t = c.last_trace || {};
-  $("now").innerHTML = t.muc_tieu ? `<dt>Mục tiêu</dt><dd>${esc(LABELS[t.muc_tieu] || t.muc_tieu)}</dd>` +
+  const ps = c.persona || {}, xh = t.xung_ho || {};
+  const who = `<dt>B đang là</dt><dd>${esc([ps.ten, ps.gioi, ps.tuoi ? ps.tuoi + " tuổi" : "chưa rõ tuổi, giới"].filter(Boolean).join(", "))}` +
+    (xh.toi_xung ? ` · xưng <b>${esc(xh.toi_xung)}</b>, gọi A <b>${esc(xh.goi_A || "(chưa gọi)")}</b> <span class="muted">(${esc(xh.ly_do || "")})</span>` : "") + `</dd>`;
+  $("now").innerHTML = who + (t.muc_tieu ? `<dt>Mục tiêu</dt><dd>${esc(LABELS[t.muc_tieu] || t.muc_tieu)}</dd>` +
     `<dt>Kịch bản gợi ý</dt><dd>${esc((t.goi_y_kich_ban || []).map((h) => h.title + " (" + h.diem + ")").join("; ") || "không khớp")}</dd>` +
     `<dt>Kiểm câu</dt><dd>${esc((t.lan_thu || []).map((a, i) => "lần " + (i + 1) + ": " + (a.loi.length ? a.loi.join(", ") : "đạt")).join(" · ") || "-")}${t.du_phong ? " · dùng câu dự phòng" : ""}</dd>` +
-    `<dt>Thời gian</dt><dd>${esc((t.thoi_gian || []).map((x) => x.buoc + " " + (x.ms / 1000).toFixed(1) + "s").join(" · "))}</dd>` : `<dd class="muted">Chưa có lượt nào.</dd>`;
+    `<dt>Thời gian</dt><dd>${esc((t.thoi_gian || []).map((x) => x.buoc + " " + (x.ms / 1000).toFixed(1) + "s").join(" · "))}</dd>` : `<dd class="muted">Chưa có lượt nào.</dd>`);
   const p = c.prediction || {};
   $("pred").innerHTML = p.chieu ? `<dt>Chiêu</dt><dd>${esc(p.chieu)}</dd><dt>Mục đích</dt><dd>${esc(p.muc_dich_cuoi)}</dd><dt>Bước tiếp</dt><dd>${esc(p.buoc_tiep_theo)}</dd><dt>Độ tin</dt><dd>${Math.round((p.do_tin || 0) * 100)}%${p.khop_kich_ban ? " · khớp " + esc(p.khop_kich_ban) : " · không khớp thư viện"}</dd>` : `<dd class="muted">Chưa có.</dd>`;
   $("intel").innerHTML = (c.intel || []).map((i) => `<li>${esc(KIND[i.kind] || i.kind)}: <b>${esc(i.value)}</b>${i.extra && i.extra.chu_tk ? " · chủ TK " + esc(i.extra.chu_tk) : ""}${i.extra && i.extra.ngan_hang ? " · " + esc(i.extra.ngan_hang) : ""}${i.confirmed ? ' <span class="tag ok">đã xác nhận</span>' : ""}</li>`).join("") || `<li class="muted">Chưa có.</li>`;

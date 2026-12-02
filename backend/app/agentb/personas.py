@@ -24,21 +24,23 @@ _TECH = {"ba-nam": "thấp", "ong-sau": "thấp", "lan-nt": "vừa", "minh-sv": 
 _GENDER = {"ba-nam": "nữ", "ong-sau": "nam", "lan-nt": "nữ", "minh-sv": "nam", "huong-shop": "nữ", "tuan-vp": "nam", "khoa-tx": "nam", "thu-me-bim": "nữ"}
 _REGION = {"bac": "miền Bắc", "trung": "miền Trung", "nam": "miền Nam"}
 
+# The generic agent: no age or gender until A shows who it thinks it is writing to
+# (address.adapt_profile). Until then B says "tôi" and does not address A.
 DEFAULT_PROFILE: dict = {
-    "ten": "Hạnh",
-    "xung_ho": "chị",
-    "goi_nguoi_la": "em",
-    "tuoi": 48,
-    "gioi": "nữ",
-    "nghe": "bán tạp hóa nhỏ ở đầu ngõ",
-    "vung": "miền Bắc",
+    "ten": "An",
+    "xung_ho": "tôi",
+    "goi_nguoi_la": "",
+    "tuoi": "",
+    "gioi": "",
+    "nghe": "làm nghề tự do",
+    "vung": "",
     "ranh_cong_nghe": "vừa",
     "tinh_cach": "hợp tác, dễ lo, hơi cả tin nhưng cẩn thận chuyện tiền, hay hỏi lại cho chắc",
-    "hoan_canh": "chồng đi làm xa, hai con đang đi học, có ít tiền tiết kiệm trong tài khoản",
+    "hoan_canh": "có ít tiền tiết kiệm trong tài khoản, việc gì lạ thì hay hỏi người nhà",
     "cach_nhan": "câu ngắn, có dấu nhưng hay gõ vội, thỉnh thoảng dùng 'ạ', 'nhé', '...'",
     "linh_hoat": True,
     "thong_tin_gia": {
-        "ho_ten": "Phạm Thị Hạnh",
+        "ho_ten": "Trần Minh An",
         "sdt": "0936000555",
         "ngan_hang": "Agribank",
         "so_tk": "1508205000555",
@@ -46,6 +48,8 @@ DEFAULT_PROFILE: dict = {
         "dia_chi": "ngõ 5 Tân Mai, Hoàng Mai, Hà Nội",
     },
 }
+DEFAULT_NAME = "Agent chung: tự nhận tuổi, giới theo cách A gọi"
+OWNER_ID = "chu-tai-khoan"
 
 
 def convert_legacy(row: dict, pronouns: dict) -> dict:
@@ -81,14 +85,18 @@ def seed_personas(session) -> None:
 
     have = set(session.scalars(select(AgentPersona.id)).all())
     if DEFAULT_ID not in have:
-        session.add(AgentPersona(id=DEFAULT_ID, name="Vai mặc định: chị Hạnh, 48 tuổi", profile=DEFAULT_PROFILE, is_default=True))
+        session.add(AgentPersona(id=DEFAULT_ID, name=DEFAULT_NAME, profile=DEFAULT_PROFILE, is_default=True))
+    else:
+        row = session.get(AgentPersona, DEFAULT_ID)
+        if row.profile != DEFAULT_PROFILE or row.name != DEFAULT_NAME:
+            row.profile, row.name = DEFAULT_PROFILE, DEFAULT_NAME
     for row in PERSONAS:
         if row["id"] in have:
             continue
         session.add(
             AgentPersona(
                 id=row["id"],
-                name=f"{row['label']}: {row['display_name']}, {row['age']} tuổi",
+                name=f"Vai mẫu · {row['label']}: {row['display_name']}, {row['age']} tuổi",
                 profile=convert_legacy(row, PRONOUNS.get(row["id"], {})),
                 is_default=False,
             )
@@ -183,4 +191,51 @@ def normalize_card(card: dict) -> dict:
     card["gioi"] = (card.get("gioi") or "").strip().lower()
     card["xung_ho"] = _single(card.get("xung_ho", "")) or "tôi"
     card["goi_nguoi_la"] = _single(card.get("goi_nguoi_la", "")) or "bạn"
+    return card
+
+
+GENDERS = {"nam": "nam", "nu": "nữ", "nữ": "nữ", "trai": "nam", "gai": "nữ", "gái": "nữ", "male": "nam", "female": "nữ", "dan ong": "nam", "đàn ông": "nam", "phu nu": "nữ", "phụ nữ": "nữ"}
+
+
+def parse_gender(text: str) -> str:
+    key = re.sub(r"\s+", " ", (text or "").strip().lower()).strip(" .!")
+    return GENDERS.get(key, "")
+
+
+def parse_age(text: str, this_year: int = 2026) -> int:
+    """'65', '65 tuổi', 'sinh năm 1960' -> age, 0 when unclear."""
+    numbers = [int(n) for n in re.findall(r"\d{1,4}", text or "")]
+    for n in numbers:
+        if 1900 <= n <= this_year - 10:
+            return this_year - n
+        if 10 <= n <= 100:
+            return n
+    return 0
+
+
+def owner_profile(gioi: str, tuoi: int, mo_ta: str = "", provider=None) -> dict:
+    """The user's own identity (what they answered, or a short description).
+
+    Age and gender are what the user said; the description only adds job, situation
+    and texting style. Fake details get a name matching the gender.
+    """
+    from app.agentb.address import name_for
+
+    base = generate_profile(f"{gioi}, {tuoi} tuổi. {mo_ta}".strip(), provider) if (mo_ta or "").strip() else dict(DEFAULT_PROFILE)
+    card = dict(base)
+    card.pop("linh_hoat", None)
+    card["gioi"], card["tuoi"] = gioi, int(tuoi)
+    card["xung_ho"], card["goi_nguoi_la"] = "tôi", ""
+    if not (mo_ta or "").strip():
+        card["nghe"] = ""
+    ten, full = name_for(gioi, tuoi)
+    fake = dict(card.get("thong_tin_gia") or {})
+    from app.agentb.address import _gender_from_name
+
+    if _gender_from_name(fake.get("ho_ten", "")) not in ("", gioi) or not fake.get("ho_ten") or not (mo_ta or "").strip():
+        card["ten"], fake["ho_ten"] = ten, full
+    card["thong_tin_gia"] = fake
+    card["nguon"] = "chu_tai_khoan"
+    if mo_ta:
+        card["mo_ta_cua_chu"] = mo_ta[:300]
     return card

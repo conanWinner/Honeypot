@@ -11,7 +11,7 @@ from sqlalchemy import delete, select
 
 from app.agentb import collector
 from app.agentb.chats import create_chat, describe, receive
-from app.agentb.personas import generate_profile
+from app.agentb.personas import generate_profile, owner_profile, parse_gender
 from app.agentb.score import chat_score
 from app.agentb.sim import next_lines
 from app.api.routes import get_db, require_admin
@@ -21,9 +21,18 @@ from app.models import AgentPersona, Chat, ChatMessage, Intel, IntelVerdict, Scr
 router = APIRouter(prefix="/b", tags=["agent-b"])
 
 
+class OwnerIn(BaseModel):
+    """The user's own identity: B plays this person. Gender and age are required."""
+
+    gioi: str
+    tuoi: int
+    mo_ta: str = ""
+
+
 class ChatIn(BaseModel):
     persona_id: str = ""
     persona_desc: str = ""
+    owner: OwnerIn | None = None
     demo_card_id: str = ""
     channel: str = "web"
 
@@ -80,13 +89,19 @@ def cards():
 @router.post("/chats", dependencies=[Depends(require_admin)])
 def chat_create(body: ChatIn, request: Request, session=Depends(get_db)):
     persona_id = body.persona_id
+    owner = None
+    if body.owner is not None:
+        gioi = parse_gender(body.owner.gioi)
+        if not gioi or not 10 <= body.owner.tuoi <= 100:
+            raise HTTPException(status_code=400, detail="Cần trả lời: giới tính (nam/nữ) và tuổi (10 đến 100).")
+        owner = owner_profile(gioi, body.owner.tuoi, body.owner.mo_ta.strip()[:300], request.app.state.provider)
     if body.demo_card_id:
         card = BY_ID.get(body.demo_card_id)
         if card is None:
             raise HTTPException(status_code=404, detail="Không thấy kịch bản demo.")
         persona_id = persona_id or card["persona"]
     try:
-        chat = create_chat(session, request.app.state.provider, persona_id=persona_id, persona_desc=body.persona_desc, channel=body.channel if body.channel in ("web",) else "web", demo_card_id=body.demo_card_id)
+        chat = create_chat(session, request.app.state.provider, persona_id=persona_id, persona_desc=body.persona_desc, profile=owner, channel=body.channel if body.channel in ("web",) else "web", demo_card_id=body.demo_card_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     session.commit()

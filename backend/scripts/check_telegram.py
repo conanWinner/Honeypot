@@ -49,7 +49,20 @@ def check() -> None:
         assert session.scalar(select(func.count()).select_from(Chat)) == 0
         assert session.scalar(select(func.count()).select_from(ChatMessage)) == 0
         assert session.get(TelegramInbox, "101") is None
-    process(11, "/accept")
+    asked = process(11, "/accept")
+    assert "nam hay nữ" in asked.reply
+    # Before answering, a forwarded message does not reach the agent.
+    early = process(1101, "Chú chuyển tiền ngay")
+    assert "nam hay nữ" in early.reply or "Mình chưa hiểu" in early.reply
+    assert "tuổi" in process(1102, "Nam").reply
+    assert "Mình chưa hiểu" in process(1103, "không nói").reply
+    assert "/boqua" in process(1104, "sinh năm 1960").reply
+    done = process(1105, "/boqua")
+    assert "nam, 66 tuổi" in done.reply
+    with factory() as session:
+        inbox = session.get(TelegramInbox, "101")
+        assert inbox.owner_profile["gioi"] == "nam" and inbox.owner_profile["tuoi"] == 66 and inbox.owner_setup is None
+        assert session.scalar(select(func.count()).select_from(Chat)) == 0
     payload = "Tôi là thiếu tá công an, yêu cầu bác chuyển tiền vào tài khoản giám định. Mã OTP: 493827."
     response = process(12, payload)
     assert response.kind == "suggestion" and "chưa gửi cho đối phương" in response.reply
@@ -57,6 +70,7 @@ def check() -> None:
         first_id = session.get(TelegramInbox, "101").b_chat_id
         chat = session.get(Chat, first_id)
         assert chat.channel == "telegram" and chat.data_use == "private"
+        assert chat.persona_id == "chu-tai-khoan" and chat.persona_snapshot["tuoi"] == 66
         before = session.scalar(select(func.count()).select_from(ChatMessage))
         stored = session.scalars(select(ChatMessage.content).where(ChatMessage.chat_id == first_id, ChatMessage.role == "A")).all()
         assert all("493827" not in line for line in stored) and any("[ĐÃ CHE]" in line for line in stored)
@@ -90,6 +104,9 @@ def check() -> None:
     assert sent and all(row["chat_id"] == 101 for row in sent)
     assert not any("Gợi ý để bạn duyệt" in row["text"] for row in sent)
     process(15, "/accept", 202)
+    process(1501, "nữ", 202)
+    process(1502, "30", 202)
+    process(1503, "bán hàng online", 202)
     process(16, payload, 202)
     with factory() as session:
         assert session.get(TelegramInbox, "202").b_chat_id != first_id
