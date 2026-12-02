@@ -274,7 +274,7 @@ thong_tin_gia:              # đưa ra khi A đòi; không phải thông tin th�
   - Vai mẫu (bà Năm, ông Sáu…) vẫn giữ để thử; trên demo nằm trong nhóm "Vai mẫu để thử".
 - **Xưng hô do code quyết** (`app/agentb/address.py`):
   - Đọc tin A: A gọi B là gì, A tự xưng là gì. Ra cặp `toi_xung` / `goi_A`, đưa vào ngữ cảnh như luật cứng, khóa trong `memory.xung_ho` khi A đã gọi B.
-  - Danh tính cố định (chủ tài khoản, vai mẫu) mà A gọi sai giới hoặc lệch tuổi nhiều: B xưng theo danh tính thật (A gọi "chị" với nam 30 tuổi thì B xưng "anh") và được gợi ý đính chính nhẹ một lần.
+  - Danh tính cố định (chủ tài khoản, vai mẫu) mà A gọi sai giới hoặc lệch tuổi nhiều: B xưng theo danh tính thật (A gọi "chị" với nam 30 tuổi thì B xưng "anh") và BẮT BUỘC đính chính ("anh là đàn ông mà em, không phải chị"). Câu thiếu đính chính bị code bắt viết lại; hỏng cả hai lần thì câu dự phòng cũng đính chính. Chưa đính chính được thì lượt sau vẫn phải làm; đã làm rồi thì ghi `memory.da_dinh_chinh` và không nhắc lại.
   - Câu trả lời dùng từ xưng hô khác cặp đó, hoặc trộn "tôi" với "chị", bị code bắt và viết lại.
 
 ## 6. Chiến thuật moi thông tin

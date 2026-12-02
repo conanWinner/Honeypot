@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.agentb.address import check, detect, plan
+from app.agentb.address import check, correction_line, corrected, detect, plan
 from app.agentb.chats import create_chat, receive
 from app.agentb.personas import DEFAULT_ID, DEFAULT_PROFILE, normalize_card, owner_profile, parse_age, parse_gender
 from app.agentb.turn import commit_turn, draft_turn, finish_analysis
@@ -50,10 +50,19 @@ def test_fixed_card_keeps_identity_and_corrects_once():
     p, card = plan(YOUNG_MAN, "tu-mo-ta", TAX, {})
     assert (p["toi_xung"], p["goi_A"]) == ("anh", "em") and p["dinh_chinh"]
     assert card["gioi"] == "nam"
-    again, _ = plan(YOUNG_MAN, "tu-mo-ta", TAX, {"xung_ho": p})
-    assert again["dinh_chinh"] == "" and again["toi_xung"] == "anh"
+    # Required: a reply without the correction is redone.
+    assert "chua_dinh_chinh" in check("Em bên Chi cục nào vậy?", p)
+    # "đàn ông" is not the address word "ông" (bug seen in the 02/12 demo).
+    assert check("Anh là đàn ông mà, không phải chị. Em ở chi cục thuế nào vậy?", p) == []
     assert check("Anh là con trai mà em, đâu phải chị. Em bên Chi cục nào?", p) == []
+    # Until B has corrected A, the next turn still has to.
+    pending, _ = plan(YOUNG_MAN, "tu-mo-ta", TAX, {"xung_ho": p})
+    assert pending["dinh_chinh"]
+    again, _ = plan(YOUNG_MAN, "tu-mo-ta", TAX, {"xung_ho": p, "da_dinh_chinh": True})
+    assert again["dinh_chinh"] == "" and again["toi_xung"] == "anh"
     assert check("Chị hiểu rồi em", again)
+    line = correction_line(p, YOUNG_MAN)
+    assert corrected(line) and check(line, p) == [], line
     p, _ = plan(OLD_MAN, "ong-sau", "Ông ơi cháu là nhân viên BHXH", {})
     assert (p["toi_xung"], p["goi_A"], p["dinh_chinh"]) == ("ông", "cháu", "")
     p, _ = plan(OLD_MAN, "ong-sau", "Em ơi, anh bên shop đây", {})
@@ -112,3 +121,25 @@ def test_api_owner_requires_gender_and_age(client):
     assert ok.status_code == 200
     body = ok.json()
     assert body["persona_id"] == "chu-tai-khoan" and body["persona"]["tuoi"] == 70 and body["persona"]["gioi"] == "nam"
+
+
+def test_turn_corrects_and_remembers(app):
+    provider, settings = app.state.provider, app.state.settings
+    with app.state.Session() as session:
+        chat = create_chat(session, provider, profile=owner_profile("nam", 50))
+        receive(session, chat, TAX)
+        session.commit()
+        draft = draft_turn(session, chat, provider, settings)
+        assert corrected(" ".join(draft.parts)) and draft.memory["da_dinh_chinh"] is True
+        finish_analysis(draft, 1, 5)
+        commit_turn(session, chat, draft)
+        session.commit()
+        receive(session, chat, "Chị cài app giúp tôi nhé")
+        session.commit()
+        second = draft_turn(session, chat, provider, settings)
+        assert second.trace["xung_ho"]["toi_xung"] == "anh"
+        assert not address_check_needs_correction(second)
+
+
+def address_check_needs_correction(draft) -> bool:
+    return bool((draft.memory.get("xung_ho") or {}).get("dinh_chinh")) and not draft.memory.get("da_dinh_chinh")

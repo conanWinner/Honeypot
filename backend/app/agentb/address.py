@@ -202,7 +202,8 @@ def plan(profile: dict, persona_id: str, a_text: str, memory: dict, a_name: str 
     locked = memory.get("xung_ho") or {}
     if locked.get("khoa"):
         card = adapt_profile(profile, locked.get("goi_B", "")) if is_flexible(profile, persona_id) else profile
-        locked = {**locked, "dinh_chinh": ""}  # a correction is said once, on the first turn
+        if memory.get("da_dinh_chinh"):
+            locked = {**locked, "dinh_chinh": ""}  # said once already; keep it until then
         if locked.get("doan") and _gender_from_name(a_name) and locked["toi_xung"] in ("em", "cháu", "tôi"):
             word, guessed = _address_for_a(locked["toi_xung"], locked.get("A_xung", ""), a_name, card)
             locked = {**locked, "goi_A": word, "doan": guessed}
@@ -235,22 +236,39 @@ def plan(profile: dict, persona_id: str, a_text: str, memory: dict, a_name: str 
     return out, card
 
 
+# Compound words that contain a kin word but do not address anyone.
+_COMPOUNDS = re.compile(
+    r"(?i)(?<![\wÀ-ỹ])(đàn\s+ông|đàn\s+bà|bà\s+con|ông\s+bà|bạn\s+bè|anh\s+em\s+họ|chị\s+em\s+phụ\s+nữ|con\s+(trai|gái)|"
+    r"(con|nhà|bố|mẹ|vợ|chồng|của\s+tôi)\s+(ông|bà|bác|chú|cô|anh|chị|em|cháu|bạn))(?![\wÀ-ỹ])"
+)
+_CORRECTION = re.compile(
+    r"(?i)(đàn\s+ông|đàn\s+bà|con\s+trai|con\s+gái|phụ\s+nữ|là\s+nam|là\s+nữ|đâu\s+phải|không\s+phải|chứ\s+có\s+phải|nhầm|"
+    r"\d+\s*tuổi|tuổi\s+rồi|có\s+tuổi|lớn\s+tuổi|già\s+rồi|còn\s+trẻ|mới\s+(hai|ba|mười|\d+))"
+)
+
+
+def corrected(reply: str) -> bool:
+    """Did B tell A it got B's gender or age wrong?"""
+    return bool(_CORRECTION.search(reply or ""))
+
+
 def check(reply: str, plan_: dict) -> list[str]:
-    """Address words the reply must not use under this plan."""
+    """Address words the reply must not use under this plan, and a missing correction."""
     me, you = plan_.get("toi_xung", ""), plan_.get("goi_A", "")
     if not me:
         return []
-    body = reply or ""
+    body = _COMPOUNDS.sub(" ", reply or "")
     issues = []
     allowed = {me, you} - {""}
     if plan_.get("dinh_chinh"):
         # Correcting A has to quote A's word ("tôi đâu phải chị"), so it is allowed this turn.
         allowed |= {plan_.get("goi_B", ""), "tôi"} - {""}
+        if not corrected(reply):
+            issues.append("chua_dinh_chinh")
     for term in KIN:
         if term in allowed:
             continue
-        pattern = rf"(?i){_W}{term}{_E}(?!\s+{_NOT_ADDRESS}{_E})"
-        if re.search(pattern, body) and not re.search(rf"(?i){_W}(con|nhà|của\s+tôi|bố|mẹ|vợ|chồng)\s+{term}{_E}", body):
+        if re.search(rf"(?i){_W}{term}{_E}(?!\s+{_NOT_ADDRESS}{_E})", body):
             issues.append(f"xung_ho_sai:{term}")
             break
     if me not in ("tôi", "mình") and "tôi" not in allowed and re.search(rf"(?i){_W}tôi{_E}", body):
@@ -258,6 +276,21 @@ def check(reply: str, plan_: dict) -> list[str]:
     return issues
 
 
+def correction_line(plan_: dict, profile: dict) -> str:
+    """Fallback that still corrects A, when the model failed twice."""
+    me, you, wrong = plan_.get("toi_xung") or "tôi", plan_.get("goi_A") or "", plan_.get("goi_B") or ""
+    gender, age = (profile.get("gioi") or "").lower(), _age(profile)
+    who = {"nam": "đàn ông", "nữ": "phụ nữ"}.get(gender, "")
+    fact = f"{me} là {who} mà" if who and _ROLE.get(wrong, ("", 0))[0] not in ("", gender) else f"{me} năm nay {age} tuổi rồi" if age else f"{me} đâu phải {wrong}"
+    lead = f"Ơ {you} ơi, " if you else "Ơ, "
+    tail = f", đâu phải {wrong}" if wrong and "đâu phải" not in fact else ""
+    ask = f" {you.capitalize()} nói lại {me} nghe, giờ phải làm gì?" if you else " Giờ phải làm gì?"
+    return f"{lead}{fact}{tail}.{ask}"
+
+
 def feedback_note(plan_: dict) -> str:
     you = f"gọi A là '{plan_['goi_A']}'" if plan_.get("goi_A") else "CHƯA gọi A bằng từ xưng hô nào (viết câu không cần gọi A)"
-    return f"Xưng hô bắt buộc: tự xưng '{plan_['toi_xung']}', {you}. Không dùng từ xưng hô nào khác, không gọi A bằng từ A dùng để gọi bạn."
+    note = f"Xưng hô bắt buộc: tự xưng '{plan_['toi_xung']}', {you}. Không dùng từ xưng hô nào khác, không gọi A bằng từ A dùng để gọi bạn."
+    if plan_.get("dinh_chinh"):
+        note += " BẮT BUỘC đính chính trong câu này: " + plan_["dinh_chinh"]
+    return note
