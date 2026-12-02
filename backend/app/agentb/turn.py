@@ -194,7 +194,8 @@ def build_context(session, chat: Chat, batch: list[ChatMessage], provider, rows:
         profile["da_tu_nhan"] = memory["tu_nhan"][-12:]
     context = {
         "ho_so": profile,
-        **({"xung_ho": {"toi_xung": plan["toi_xung"], "goi_A": plan["goi_A"], "vi_sao": plan["ly_do"]}} if plan else {}),
+        **({"xung_ho": {"toi_xung": plan["toi_xung"], "goi_A": plan["goi_A"] or "(chưa gọi A bằng từ nào)", "vi_sao": plan["ly_do"],
+                        **({"dinh_chinh": plan["dinh_chinh"]} if plan.get("dinh_chinh") else {})}} if plan else {}),
         "goi_toi_la": memory.get("goi_toi_la", ""),
         "hoi_thoai_gan": [{"ai": m.role, "noi": m.content} for m in past],
         "tin_moi_cua_A": [m.content for m in batch],

@@ -4,7 +4,7 @@ import pytest
 
 from app.agentb.address import check, detect, plan
 from app.agentb.chats import create_chat, receive
-from app.agentb.personas import DEFAULT_ID, DEFAULT_PROFILE, normalize_card
+from app.agentb.personas import DEFAULT_ID, DEFAULT_PROFILE, normalize_card, owner_profile, parse_age, parse_gender
 from app.agentb.turn import commit_turn, draft_turn, finish_analysis
 
 YOUNG_MAN = {"ten": "Thắng", "xung_ho": "tôi", "goi_nguoi_la": "anh", "tuoi": 22, "gioi": "nam"}
@@ -34,14 +34,40 @@ def test_generic_card_becomes_who_a_thinks_it_is():
     assert card["gioi"] == "nam" and card["tuoi"] >= 60 and "Thị" not in card["thong_tin_gia"]["ho_ten"]
     p, card = plan(DEFAULT_PROFILE, DEFAULT_ID, TAX, {})
     assert (p["toi_xung"], p["goi_A"]) == ("chị", "em")
+    assert card["gioi"] == "nữ" and "Thị" in card["thong_tin_gia"]["ho_ten"]
 
 
-def test_fixed_card_keeps_identity_when_a_guesses_wrong():
+def test_generic_card_stays_neutral_until_a_addresses_it():
+    p, card = plan(DEFAULT_PROFILE, DEFAULT_ID, "Thông báo: tài khoản sẽ bị khóa trong 24h. Truy cập link để xác minh.", {})
+    assert (p["toi_xung"], p["goi_A"], p["khoa"]) == ("tôi", "", False)
+    assert check("Tài khoản nào bị khóa vậy, tôi không hiểu", p) == []
+    assert check("Anh ơi tài khoản nào bị khóa vậy", p)
+    later, _ = plan(DEFAULT_PROFILE, DEFAULT_ID, "Thông báo khóa tài khoản. Bà ơi bà bấm link giúp cháu", {"xung_ho": p})
+    assert (later["toi_xung"], later["goi_A"]) == ("bà", "cháu")
+
+
+def test_fixed_card_keeps_identity_and_corrects_once():
     p, card = plan(YOUNG_MAN, "tu-mo-ta", TAX, {})
-    assert p["toi_xung"] == "tôi" and p["goi_A"] == "anh"
+    assert (p["toi_xung"], p["goi_A"]) == ("anh", "em") and p["dinh_chinh"]
     assert card["gioi"] == "nam"
+    again, _ = plan(YOUNG_MAN, "tu-mo-ta", TAX, {"xung_ho": p})
+    assert again["dinh_chinh"] == "" and again["toi_xung"] == "anh"
+    assert check("Anh là con trai mà em, đâu phải chị. Em bên Chi cục nào?", p) == []
+    assert check("Chị hiểu rồi em", again)
     p, _ = plan(OLD_MAN, "ong-sau", "Ông ơi cháu là nhân viên BHXH", {})
-    assert (p["toi_xung"], p["goi_A"]) == ("ông", "cháu")
+    assert (p["toi_xung"], p["goi_A"], p["dinh_chinh"]) == ("ông", "cháu", "")
+    p, _ = plan(OLD_MAN, "ong-sau", "Em ơi, anh bên shop đây", {})
+    assert p["toi_xung"] == "ông" and p["dinh_chinh"]
+
+
+def test_owner_profile_from_answers():
+    card = owner_profile("nam", 65)
+    assert (card["gioi"], card["tuoi"], card["xung_ho"], card["goi_nguoi_la"]) == ("nam", 65, "tôi", "")
+    assert "Thị" not in card["thong_tin_gia"]["ho_ten"] and not card.get("linh_hoat")
+    p, _ = plan(card, "chu-tai-khoan", TAX, {})
+    assert p["toi_xung"] == "ông" and p["dinh_chinh"]
+    assert parse_gender("Nữ") == "nữ" and parse_gender("đàn ông") == "nam" and parse_gender("ok") == ""
+    assert parse_age("65 tuổi") == 65 and parse_age("sinh năm 1960") == 66 and parse_age("không biết") == 0
 
 
 def test_plan_is_locked_once_a_has_addressed_b():
@@ -77,3 +103,12 @@ def test_turn_uses_plan_and_saves_adapted_card(app):
         session.commit()
         assert chat.persona_snapshot["gioi"] == "nam"
         assert chat.memory["xung_ho"]["khoa"] is True
+
+
+def test_api_owner_requires_gender_and_age(client):
+    bad = client.post("/api/b/chats", json={"owner": {"gioi": "", "tuoi": 0}})
+    assert bad.status_code in (400, 422)
+    ok = client.post("/api/b/chats", json={"owner": {"gioi": "nam", "tuoi": 70, "mo_ta": "về hưu"}})
+    assert ok.status_code == 200
+    body = ok.json()
+    assert body["persona_id"] == "chu-tai-khoan" and body["persona"]["tuoi"] == 70 and body["persona"]["gioi"] == "nam"

@@ -23,6 +23,7 @@ from app.database import init_database, make_engine, make_session_factory
 from app.llm.factory import build_provider
 from app.models import Chat, ChatMessage, TelegramBusinessChat, TelegramBusinessReceipt, TelegramDelivery, TelegramInbox, utcnow
 from app.agentb.library import seed_scripts
+from app.agentb.personas import owner_profile, parse_age, parse_gender
 
 log = logging.getLogger("gianan.telegram")
 CONSENT = (
@@ -69,6 +70,8 @@ def handle_update(session, provider, settings, update: dict, allowed_ids: set[in
         consented = bool(inbox and inbox.active)
         reply = "Hỗ trợ tin chuyển tiếp: " + ("đã bật." if consented else "đang tắt. Gửi /accept để bắt đầu.")
         reply += "\nĐóng góp vào thư viện: " + ("đang bật." if inbox and inbox.contribute else "đang tắt.")
+        card = (inbox.owner_profile if inbox else None) or {}
+        reply += ("\nH nhắn như: " + describe_owner(card) + ". Đổi: /vai.") if card else "\nChưa khai bạn là ai: gửi /vai."
         if settings.telegram_business_enabled and consented:
             count = session.scalar(select(func.count()).select_from(TelegramBusinessChat).where(
                 TelegramBusinessChat.owner_id == user_id, TelegramBusinessChat.active.is_(True)))
@@ -83,6 +86,8 @@ def handle_update(session, provider, settings, update: dict, allowed_ids: set[in
             inbox.active, inbox.consent_at, inbox.conversation_id = True, utcnow(), None
             inbox.b_chat_id = None
         reply = "Đã đồng ý xử lý tin bạn chọn. Chuyển tiếp hoặc dán tin nghi vấn vào đây. /new mở cuộc thoại mới; /stop dừng hỗ trợ."
+        if not inbox.owner_profile:
+            reply += "\n\n" + start_setup(inbox)
     elif command == "/stop":
         if inbox is not None:
             inbox.active = False
@@ -90,6 +95,12 @@ def handle_update(session, provider, settings, update: dict, allowed_ids: set[in
         reply = "Đã dừng hỗ trợ. Tin tiếp theo không được đưa vào agent. Lịch sử đã lưu vẫn được giữ riêng; /accept nếu muốn bắt đầu lại."
     elif inbox is None or not inbox.active:
         reply = CONSENT
+    elif command == "/vai":
+        reply = start_setup(inbox)
+    elif inbox.owner_setup and (not command or command == "/boqua"):
+        reply = setup_answer(session, provider, inbox, text, skip=command == "/boqua")
+    elif not inbox.owner_profile and not command:
+        reply = "Trước khi H trả lời thay bạn, cần biết bạn là ai.\n\n" + start_setup(inbox)
     elif command == "/new":
         inbox.conversation_id = None
         inbox.b_chat_id = None
@@ -100,7 +111,7 @@ def handle_update(session, provider, settings, update: dict, allowed_ids: set[in
         reply = ("Đã bật đóng góp. Lời của kẻ lừa trong các chat của bạn (đã che số, link, tên) có thể thành kịch bản chờ người duyệt. "
                  "Tắt: /donggop_tat." if inbox.contribute else "Đã tắt đóng góp. Các chat của bạn chỉ dùng để trả lời riêng.")
     elif command:
-        reply = "Lệnh hỗ trợ: /start, /accept, /status, /new, /donggop, /donggop_tat, /stop."
+        reply = "Lệnh hỗ trợ: /start, /accept, /status, /vai, /new, /donggop, /donggop_tat, /stop."
     elif not text or len(text) > 4000:
         reply = "Bản thử nhận tin văn bản tối đa 4.000 ký tự. Hãy dán đoạn cần hỗ trợ; chưa hỗ trợ ảnh, file hoặc ghi âm."
     else:
@@ -114,6 +125,48 @@ def handle_update(session, provider, settings, update: dict, allowed_ids: set[in
     return delivery
 
 
+SETUP_QUESTIONS = {
+    "gioi": "1/3. Bạn là nam hay nữ?",
+    "tuoi": "2/3. Bạn bao nhiêu tuổi? (ví dụ: 65, hoặc: sinh năm 1960)",
+    "mo_ta": "3/3. Mô tả sơ bộ về bạn: nghề, hoàn cảnh, cách nhắn tin (ví dụ: bán tạp hóa, ít rành điện thoại). Không muốn thì gửi /boqua.",
+}
+
+
+def start_setup(inbox) -> str:
+    """/vai: three short questions so B writes as this user (right age, gender, xưng hô)."""
+    inbox.owner_setup = {"buoc": "gioi"}
+    return "Để H nhắn tin giống bạn (xưng hô đúng tuổi, đúng giới), trả lời 3 câu ngắn.\n" + SETUP_QUESTIONS["gioi"]
+
+
+def describe_owner(card: dict) -> str:
+    bits = [card.get("gioi", ""), f"{card['tuoi']} tuổi" if card.get("tuoi") else "", card.get("mo_ta_cua_chu", "")]
+    return ", ".join(bit for bit in bits if bit)
+
+
+def setup_answer(session, provider, inbox, text: str, skip: bool = False) -> str:
+    state = dict(inbox.owner_setup or {})
+    step = state.get("buoc")
+    if step == "gioi":
+        gioi = parse_gender(text)
+        if not gioi:
+            return "Mình chưa hiểu. " + SETUP_QUESTIONS["gioi"] + " (trả lời: nam hoặc nữ)"
+        state.update(gioi=gioi, buoc="tuoi")
+        inbox.owner_setup = state
+        return SETUP_QUESTIONS["tuoi"]
+    if step == "tuoi":
+        tuoi = parse_age(text)
+        if not 10 <= tuoi <= 100:
+            return "Mình chưa hiểu. " + SETUP_QUESTIONS["tuoi"]
+        state.update(tuoi=tuoi, buoc="mo_ta")
+        inbox.owner_setup = state
+        return SETUP_QUESTIONS["mo_ta"]
+    mo_ta = "" if skip else (text or "").strip()[:300]
+    inbox.owner_profile = owner_profile(state["gioi"], state["tuoi"], mo_ta, provider)
+    inbox.owner_setup = None
+    inbox.b_chat_id = None  # the next forwarded message starts a chat with the new identity
+    return f"Xong. H sẽ nhắn như: {describe_owner(inbox.owner_profile)}. Đổi lại: /vai. Giờ chuyển tiếp hoặc dán tin nghi vấn vào đây."
+
+
 def set_data_use(session, user_id: int, contribute: bool) -> None:
     """Apply /donggop to every B chat this user owns: the forwarding chat and business chats."""
     use = "contribute" if contribute else "private"
@@ -125,17 +178,18 @@ def set_data_use(session, user_id: int, contribute: bool) -> None:
         session.execute(sql_update(Chat).where(Chat.id.in_(ids)).values(data_use=use))
 
 
-def ensure_chat(session, provider, holder, external_chat_id: str, contribute: bool) -> Chat:
+def ensure_chat(session, provider, holder, external_chat_id: str, contribute: bool, profile: dict | None = None) -> Chat:
     chat = session.get(Chat, holder.b_chat_id) if holder.b_chat_id else None
     if chat is None:
-        chat = create_chat(session, provider, channel="telegram", external_chat_id=external_chat_id, data_use="contribute" if contribute else "private")
+        chat = create_chat(session, provider, channel="telegram", external_chat_id=external_chat_id,
+                           data_use="contribute" if contribute else "private", profile=profile)
         holder.b_chat_id = chat.id
     return chat
 
 
 def agent_reply(session, provider, settings, inbox, text):
     """Forwarding mode: answer at once with a suggestion for the user to review."""
-    chat = ensure_chat(session, provider, inbox, f"fwd:{inbox.chat_id}", bool(inbox.contribute))
+    chat = ensure_chat(session, provider, inbox, f"fwd:{inbox.chat_id}", bool(inbox.contribute), inbox.owner_profile)
     receive(session, chat, mask_labeled_otp(text))
     draft = draft_turn(session, chat, provider, settings)
     if draft is None:
@@ -242,7 +296,7 @@ def handle_business(factory, provider, settings, update, allowed, api, runner=No
             return
         row.last_update = uid
         session.add(TelegramBusinessReceipt(connection_id=conn, peer_id=peer, message_id=mid))
-        chat = ensure_chat(session, provider, row, f"biz:{conn}:{peer}", bool(inbox.contribute))
+        chat = ensure_chat(session, provider, row, f"biz:{conn}:{peer}", bool(inbox.contribute), inbox.owner_profile)
         if chat.status != "active":
             return
         receive(session, chat, mask_labeled_otp(text), external_message_id=f"{conn}:{peer}:{mid}")
