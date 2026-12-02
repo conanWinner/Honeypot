@@ -17,6 +17,11 @@
 | 5. Thu thập kịch bản | Xong | Quyền dùng dữ liệu, che dữ liệu, hai bước |
 | 6. Thu gọn | Xong | Tag `truoc-thu-gon`, `pg_dump` trước khi chuyển, chuyển thử trên bản sao database thật |
 
+**Người dùng tạm hoãn (02/12/2026):** ba điểm nghiệm thu dưới đây chưa làm, theo quyết định của người dùng, không phải vì bỏ sót:
+- Thử Telegram với tài khoản thật (đợt 3): mã đã qua kiểm thử giả lập (`scripts/check_telegram.py`), chờ người dùng tạo bot.
+- Đưa bước kiểm Telegram và bộ đo vào CI: patch sẵn ở `.local/ci-agent-b.patch`, cần token có quyền `workflow`.
+- Độ trễ ≤ 7 giây ở chế độ mặc định: đạt ở `B_SPLIT_ANALYSIS=true` (6,0 giây); người dùng chọn giữ chế độ một lần gọi (khoảng 9 giây) vì moi được nhiều hơn.
+
 **Khác với bản kế hoạch:**
 - Tên bảng thực tế: `agent_personas`, `chats`, `chat_messages` (thay cho `personas`, `conversations`, `messages`, để không đụng bảng cũ trong lúc chạy song song). Cột mức nguy cơ là `chats.risk_level` và `risk_labels`, `risk_history`.
 - Thêm `chats.draft_script_id` và `collect_result` để một hội thoại chỉ có một bản nháp và để demo hiện kết quả thu thập.
