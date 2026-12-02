@@ -167,3 +167,34 @@ python -m eval.b_rescore <raw.json>     # chấm lại bằng mã chấm hiện 
 ```
 
 Dữ liệu thô (từng hội thoại, vết suy nghĩ, chấm từng câu) ghi ra `EVAL_OUT` hoặc thư mục tạm; không commit vào repo vì có bản thoại dài.
+
+## Giọng văn theo tuổi (02/12/2026)
+
+`python -m eval.b_voice_eval --cards 6`: mỗi thẻ demo chạy với 4 người dùng chỉ khai giới và tuổi (72, 50, 30, 18). B trả lời 3 câu đầu của A. Một model chấm khác model của B (`model_judge`) chỉ đọc các tin của B, đã che hết từ xưng hô, rồi đoán nhóm tuổi.
+
+| Lần chạy | Số chat chấm được | Đoán đúng nhóm | Lệch tối đa 1 nhóm |
+|---|---|---|---|
+| Lần 1 | 21 | 62% | 95% |
+| Lần 2, sau khi làm giọng 25–39 rõ hơn | 18 | 72% | 100% |
+
+- Lần 1: nhóm 25–39 hay bị đoán thành trung niên (4/6). Lần 2 nhóm này đúng 3/3.
+- Nhầm lẫn còn lại nằm giữa hai nhóm liền nhau (60+ và 40–59).
+- Lỗi chủ yếu do 9router trả 503 hoặc JSON hỏng (3 chat ở lần 1, 6 chat ở lần 2), nên mẫu còn nhỏ. Chạy lại khi router ổn định.
+- File chi tiết nằm ở `.local/eval/voice-*.json`.
+
+## Sửa theo góp ý rà soát (02/12/2026)
+
+Mỗi mục có một test tái hiện trong `tests/test_review_fixes.py`. Cả 7 test hỏng trên code cũ và qua trên code mới.
+
+1. **Kiểm an toàn:** khi model kiểm an toàn lỗi, câu đã bị luật đánh dấu là rủi ro không được gửi. B viết lại hoặc dùng câu dự phòng.
+2. **Dừng hội thoại và gửi dở:**
+   - Chat đã dừng thì worker không tự chạy lại.
+   - Telegram gửi được phần đầu rồi lỗi ở phần sau: chỉ phần đã gửi được ghi vào lịch sử, nên lần sau không gửi trùng phần đầu.
+3. **Xác nhận thông tin:**
+   - Câu có ý phủ định ("không đúng", "để tôi kiểm tra lại") không làm số được đánh dấu đã xác nhận.
+   - Tên ngân hàng chỉ được lưu khi A đã nhắc tới.
+4. **Đọc số:** số B nói ra chỉ được phép là một phần của số đã biết (ví dụ đọc lại mấy số cuối). Số đã biết bị thêm chữ số là số khác và bị chặn.
+5. **Xưng hô:**
+   - Bắt câu đảo vai, như "Em hiểu rồi chị…" khi B là chị.
+   - Cách gọi A do đoán được sửa khi A tự xưng ("Chị là Lan…") hoặc khi biết tên A.
+6. **Bộ nhớ:** khi B dùng câu dự phòng, các chi tiết tự nhận, cách bị gọi và mục tiêu của bản nháp bị loại không được ghi vào bộ nhớ.

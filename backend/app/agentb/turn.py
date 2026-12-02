@@ -269,7 +269,8 @@ def _guard(provider, reply: str, a_text: str) -> tuple[bool, str]:
             max_tokens=300,
         )
     except LLMError:
-        return True, ""
+        # Could not check a reply the rules already found risky: do not send it.
+        return False, ""
     action = (getattr(verdict, "action", "allow") or "allow").lower()
     if action == "allow":
         return True, ""
@@ -535,6 +536,9 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
     memory["hoi_ma"] = asks
     if said_correction:
         memory["da_dinh_chinh"] = True
+    if fallback:
+        # The model's draft was rejected: its self-details and goal were never said.
+        out_dict.update({"tu_nhan": [], "goi_toi_la": "", "muc_tieu": "tu_nhien"})
     if out_dict.get("tu_nhan"):
         memory["tu_nhan"] = (memory.get("tu_nhan") or []) + [item[:160] for item in out_dict["tu_nhan"][:3]]
     if out_dict.get("goi_toi_la"):
@@ -601,9 +605,9 @@ def finish_analysis(draft: Draft, turn: int, wait_s: float) -> None:
     draft.facts = out.get("thong_tin_moi") or []
     if out.get("du_doan"):
         draft.memory["du_doan"] = out["du_doan"]
-    if out.get("tu_nhan") and not draft.out.get("tu_nhan"):
+    if out.get("tu_nhan") and not draft.out.get("tu_nhan") and not draft.fallback:
         draft.memory["tu_nhan"] = (draft.memory.get("tu_nhan") or []) + [str(item)[:160] for item in out["tu_nhan"][:3]]
-    if out.get("goi_toi_la") and not draft.memory.get("goi_toi_la"):
+    if out.get("goi_toi_la") and not draft.memory.get("goi_toi_la") and not draft.fallback:
         draft.memory["goi_toi_la"] = str(out["goi_toi_la"])[:20]
     draft.out.update({k: out.get(k) for k in ("hanh_vi", "rut_nhan", "thong_tin_moi", "du_doan")})
     draft.trace.update(

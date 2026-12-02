@@ -148,3 +148,9 @@ def test_turn_corrects_and_remembers(app):
 
 def address_check_needs_correction(draft) -> bool:
     return bool((draft.memory.get("xung_ho") or {}).get("dinh_chinh")) and not draft.memory.get("da_dinh_chinh")
+
+
+def test_old_woman_called_chu_is_ba():
+    old_woman = {"ten": "Lụa", "xung_ho": "tôi", "goi_nguoi_la": "", "tuoi": 72, "gioi": "nữ"}
+    p, _ = plan(old_woman, "chu-tai-khoan", "Chú ơi cháu bên công an phường, chú có tài khoản liên quan rửa tiền", {})
+    assert p["toi_xung"] == "bà" and p["dinh_chinh"]

@@ -37,3 +37,12 @@ def test_some_elder_chats_drop_diacritics_and_correction_still_detected():
     plain = [line for line in seen if "dan ong" in line]
     assert 0 < len(plain) < len(seen)
     assert all(corrected(line) for line in seen)
+
+
+def test_older_people_type_slower():
+    from app.agentb.runner import typing_seconds
+
+    parts = ["Cháu cho ông xin số tài khoản để ông ghi lại nhé"]
+    old = typing_seconds("", parts, {"tuoi": 72, "ranh_cong_nghe": "vừa"}, 1.0)
+    young = typing_seconds("", parts, {"tuoi": 18, "ranh_cong_nghe": "vừa"}, 1.0)
+    assert old > young * 1.5

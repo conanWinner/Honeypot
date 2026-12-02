@@ -38,10 +38,22 @@ def _age(created_at: datetime | None) -> float:
 def typing_seconds(a_text: str, parts: list[str], profile: dict, scale: float) -> float:
     if scale <= 0:
         return 0.0
+    from app.agentb.voice import band
+
     slow = {"thấp": 1.6, "vừa": 1.15, "cao": 0.85}.get((profile or {}).get("ranh_cong_nghe", "vừa"), 1.0)
+    # Older people type slower on a phone, teenagers faster (same bands as the writing style).
+    slow *= {"gia": 1.4, "trung": 1.0, "tre": 0.9, "teen": 0.8}[band((profile or {}).get("tuoi"))]
     read = min(4.0, 0.03 * len(a_text))
     typed = min(10.0, 0.11 * slow * sum(len(p) for p in parts))
     return scale * (read + typed)
+
+
+class PartialSend(Exception):
+    """A sender delivered only the first `sent` parts before failing."""
+
+    def __init__(self, sent: int):
+        super().__init__(f"sent {sent} part(s)")
+        self.sent = sent
 
 
 class Runner:
@@ -95,9 +107,11 @@ class Runner:
         finally:
             with self._lock:
                 self._active.discard(chat_id)
-            # A message may have landed between the last check and leaving.
+            # A message may have landed between the last check and leaving. A stopped
+            # chat stays stopped: its waiting messages are not answered.
             with self.factory() as session:
-                if unanswered(session, chat_id):
+                chat = session.get(Chat, chat_id)
+                if chat is not None and chat.status == "active" and unanswered(session, chat_id):
                     self.notify(chat_id)
 
     def _gather(self, chat_id: str) -> tuple[float, int] | None:
@@ -163,12 +177,19 @@ class Runner:
                 return False
             sender = self.senders.get(chat.channel) or self.senders["web"]
             try:
-                ok = sender(chat, draft.parts)
+                result = sender(chat, draft.parts)
+            except PartialSend as exc:
+                log.warning("Gửi tin cho chat %s lỗi sau %d phần.", chat_id, exc.sent)
+                result = exc.sent
             except Exception:
                 log.warning("Gửi tin cho chat %s lỗi.", chat_id, exc_info=True)
-                ok = False
-            if not ok:
+                result = 0
+            sent = len(draft.parts) if result is True else 0 if result is False else int(result)
+            if sent <= 0:
                 return False
+            if sent < len(draft.parts):
+                # Record exactly what went out, so a retry never sends the first part twice.
+                draft.parts = draft.parts[:sent]
             # The model was called on the first batch; answered messages are exactly those.
             commit_turn(session, chat, draft)
             session.commit()
