@@ -29,6 +29,7 @@ Mặc định lấy từ `backend/app/config.py`. `.env.example` liệt kê các
 | `B_MODEL` | trống | Model cho lần gọi chính của B. Trống thì dùng `MODEL_PERSONA` và dự phòng của nó. Tuyến `trollllm/gpt-6-luna` cùng model nhưng nhanh hơn khoảng 4 lần khi còn credit (xem `danh-gia-agent-B.md`) |
 | `B_MODEL_FALLBACK` | `cx/gpt-6-luna` | Dự phòng khi `B_MODEL` được đặt mà lỗi hoặc hết giờ |
 | `B_SPLIT_ANALYSIS` | `false` | `true`: câu trả lời và phân tích là hai lời gọi song song (khoảng 6 giây thay vì 9, nhưng moi được ít hơn khoảng 10 điểm, xem `danh-gia-agent-B.md`) |
+| `B_STREAM` | `false` | Chế độ một lần gọi: đọc stream và gửi câu trả lời ngay khi viết xong (nhanh hơn khoảng 2,5 giây, moi kém hơn khi đo) |
 | `B_ANALYSIS_WAIT_S` | 15 | Chế độ tách đôi: chờ phần phân tích tối đa bấy nhiêu giây lúc ghi |
 | `B_TIMEOUT` | 20 | Giây cho lần gọi chính, mỗi model |
 | `B_TEMPERATURE` | 0.6 | |

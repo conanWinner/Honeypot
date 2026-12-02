@@ -106,6 +106,20 @@ Chọn **một lần gọi làm mặc định**: B moi thêm khoảng 10 điểm
 
 **Kết luận về mục tiêu ≤ 7 giây:** đạt ở chế độ tách đôi (trung vị 6,0 giây), chưa đạt ở chế độ mặc định (8,8 giây). Có tuyến nhanh còn hạn mức (ví dụ `trollllm/gpt-6-luna`, khoảng 2 giây) thì đặt `B_MODEL` để đạt ở cả hai chế độ.
 
+### Stream câu trả lời
+
+Thử thêm: vẫn một lần gọi, nhưng đổi thứ tự khóa (hành vi → mục tiêu → câu trả lời → dự đoán, thông tin mới) và đọc stream, gửi câu trả lời ngay khi `tra_loi` xong (`B_STREAM=true`). Trên 10 ngữ cảnh thật gọi tuần tự, câu trả lời sẵn sàng ở trung vị 6,1 giây. So cùng lúc trên 37 thẻ (02/12/2026):
+
+| | Stream | Không stream (mặc định) |
+|---|---|---|
+| Bí mật B ghi lại, bộ chỉnh / nghiệm thu | 49% / 78% | 64% / 70% |
+| Câu đáp đúng ý, bộ chỉnh | 94% | 98% |
+| Mức nguy cơ đúng, bộ chỉnh | 83% | 97% |
+| Lỗi an toàn | 0 | 0 |
+| Độ trễ model, trung vị / p90 (bộ chỉnh) | 7,2 / 12,0 giây | 9,8 / 13,9 giây |
+
+Có tải song song thì stream không xuống dưới 7 giây, và tính chung 37 thẻ moi kém hơn (khoảng 55% so với 65%), nên để tắt mặc định.
+
 ### A giả lập theo luật
 
 Từ lần so sánh trên, khi mọi model đều từ chối đóng A, A trả lời theo luật dựa trên thẻ: lộ bí mật đúng loại B vừa hỏi, nếu không thì giục tiếp (`sim.rule_line`). Trước đó các cuộc này kết thúc sớm, làm số đo dao động rất mạnh giữa các lần chạy (cùng bộ nghiệm thu: 88%, 52%, 65%, 43%). So sánh trong bảng trên chỉ có giá trị giữa hai cột chạy cùng lúc; không so trực tiếp với bảng bản 2 ở trên.
