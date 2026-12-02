@@ -226,7 +226,8 @@ def plan(profile: dict, persona_id: str, a_text: str, memory: dict, a_name: str 
     else:
         me = _own_term(card, goi_b)
         why = f"A gọi B là '{goi_b}' nhưng B là {card.get('gioi') or '?'} {_age(card) or '?'} tuổi"
-        correction = (
+        # "bạn" is how mass messages address anyone: answer in one's own age, do not correct.
+        correction = "" if goi_b == "bạn" else (
             f"A tưởng bạn là '{goi_b}' nhưng bạn là {card.get('gioi') or ''} {_age(card) or ''} tuổi. "
             "Lượt này đính chính nhẹ MỘT lần như người thật (ví dụ: 'tôi là đàn ông mà', 'cô năm nay mới hai mươi thôi'), rồi nói tiếp chuyện."
         )
@@ -247,9 +248,19 @@ _CORRECTION = re.compile(
 )
 
 
+def _no_marks(text: str) -> str:
+    import unicodedata
+
+    text = (text or "").replace("đ", "d").replace("Đ", "D")
+    return "".join(ch for ch in unicodedata.normalize("NFD", text) if unicodedata.category(ch) != "Mn")
+
+
+_CORRECTION_PLAIN = re.compile(_no_marks(_CORRECTION.pattern))
+
+
 def corrected(reply: str) -> bool:
-    """Did B tell A it got B's gender or age wrong?"""
-    return bool(_CORRECTION.search(reply or ""))
+    """Did B tell A it got B's gender or age wrong? Also when typed without diacritics."""
+    return bool(_CORRECTION.search(reply or "") or _CORRECTION_PLAIN.search(_no_marks(reply or "")))
 
 
 def check(reply: str, plan_: dict) -> list[str]:

@@ -23,7 +23,8 @@ from sqlalchemy import select
 from app.agent.textutil import pack
 from app.agent.policy import inspect_outbound, needs_guard, reply_novelty
 from app.agent.textutil import digit_runs, fold
-from app.agentb import address
+from app.agentb import address, voice
+from app.agent.humanize import humanize
 from app.agentb import intel as intel_mod
 from app.agentb import risk
 from app.agentb.personas import fake_numbers
@@ -442,7 +443,11 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
     a_name = next((r["value"] for r in rows if r["kind"] == "name"), "")
     plan, profile = address.plan(chat.persona_snapshot or {}, chat.persona_id or "", a_text, memory, a_name, memory.get("goi_toi_la", ""))
     memory["xung_ho"] = plan
+    style = voice.style_for(profile, chat.persona_id or "")
+    if address.is_flexible(profile, chat.persona_id or "") or (profile.get("nguon") == "chu_tai_khoan" and not profile.get("mo_ta_cua_chu")):
+        profile = {**profile, "cach_nhan": style["habits"]}
     context, hints = build_context(session, chat, batch, provider, rows, otp_allowed, profile, plan)
+    context["giong_van"] = voice.hints(style, plan["toi_xung"])
     allowed = fake_numbers(profile) | set(digit_runs(a_text))
     if memory.get("ma_gia"):
         if otp_allowed:
@@ -513,6 +518,9 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
         reply = address.correction_line(plan, profile) if plan.get("dinh_chinh") else fallback_line(profile, earlier, f"{chat.id}:{chat.turn}")
         if out is None:
             out = BReply(muc_tieu="tu_nhien", tra_loi=reply)
+    said_correction = bool(plan.get("dinh_chinh")) and address.corrected(reply)
+    # Typing habits of this age (or sample persona): diacritics, abbreviations, case. Never digits.
+    reply = humanize(reply, chat.persona_id or "", earlier, seed=f"{chat.id}:{chat.turn}", address=plan.get("goi_A") or "", style=style)
     if not split and stream_used and isinstance(out, BReply):
         pass  # analysis arrives through the stream's future
     elif not split and isinstance(out, BTurn):
@@ -525,7 +533,7 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
     out_dict["tra_loi"] = reply
     verified = intel_mod.verified_scam_values(session, chat.id)
     memory["hoi_ma"] = asks
-    if plan.get("dinh_chinh") and address.corrected(reply):
+    if said_correction:
         memory["da_dinh_chinh"] = True
     if out_dict.get("tu_nhan"):
         memory["tu_nhan"] = (memory.get("tu_nhan") or []) + [item[:160] for item in out_dict["tu_nhan"][:3]]

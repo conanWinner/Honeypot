@@ -135,18 +135,18 @@ def _elder(text: str, seed: str) -> str:
     if _rng(seed, "comma") < 0.5:
         body = re.sub(r",\s+", ",", body)
     if _rng(seed, "qq") < 0.35:
-        body = re.sub(r"\?(?=\s|$)", "??", body, count=1)
+        body = re.sub(r"(?<!\?)\?(?=\s|$)", "??", body, count=1)
     if _rng(seed, "dots") < 0.5:
         body = re.sub(r"(?<=\w)\.(\s+)(?=\w)", r"...\1", body, count=1)
     return body
 
 
-def humanize(text: str, persona_id: str, recent: list[str] | None = None, seed: str = "", address: str = "") -> str:
+def humanize(text: str, persona_id: str, recent: list[str] | None = None, seed: str = "", address: str = "", style: dict | None = None) -> str:
     """Small edits toward how this persona types. Digits and meaning stay as they are."""
     body = (text or "").strip()
     if not body:
         return body
-    style = style_of(persona_id)
+    style = style or style_of(persona_id)
     other = address or ((PRONOUNS.get(persona_id) or {}).get("other") or ["anh"])[0]
 
     def pick(match: re.Match) -> str:
