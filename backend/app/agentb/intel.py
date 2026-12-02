@@ -31,6 +31,10 @@ _BUCKETS = {
 
 _CHAT_APPS = {"zalo", "telegram", "facebook", "messenger", "viber", "whatsapp", "sms", "tin nhan"}
 
+_NEGATE = re.compile(
+    r"(?i)(không\s+đúng|ko\s+đúng|k\s+đúng|khong\s+dung|chưa\s+đúng|sai\s+rồi|sai\s+số|nhầm|không\s+phải|chưa\s+phải|"
+    r"kiểm\s+tra\s+lại|kiem\s+tra\s+lai|để\s+.{0,12}xem\s+lại|khoan)"
+)
 _AFFIRM = re.compile(r"(?i)\b(đúng|dung|chuẩn|chuan|ok|okay|oke|phải|phai|chính xác|chinh xac|vâng|vang|dạ đúng|uh|ừ)\b")
 
 
@@ -151,8 +155,11 @@ def accept_facts(session, chat_id: str, facts: list[dict], a_messages: list[Chat
             rejected.append({"kind": kind, "value": value[:80], "ly_do": "không có trong lời A"})
             continue
         extra = {}
-        if fact.get("ngan_hang"):
+        a_all = " ".join(m.content for m in a_messages)
+        if fact.get("ngan_hang") and fold(str(fact["ngan_hang"])).strip() and fold(str(fact["ngan_hang"])).strip() in fold(a_all):
             extra["ngan_hang"] = fact["ngan_hang"][:60]
+        elif fact.get("ngan_hang"):
+            rejected.append({"kind": "ngan_hang", "value": str(fact["ngan_hang"])[:60], "ly_do": "A chưa nhắc tên ngân hàng này"})
         if fact.get("chu_tk") and appears_in("name", fact["chu_tk"], " ".join(m.content for m in a_messages)):
             extra["chu_tk"] = fact["chu_tk"][:80]
         row = _put(session, chat_id, source.id, kind, value, extra, have)
@@ -168,12 +175,14 @@ def note_confirmations(session, chat_id: str, batch: list[ChatMessage], read_bac
     batch_ids = {message.id for message in batch}
     batch_text = "\n".join(message.content for message in batch)
     gaps = digits_with_gaps(batch_text)
-    agrees = bool(_AFFIRM.search(batch_text))
+    # "Không đúng, để tôi kiểm tra lại" contains "đúng" but is not a yes.
+    negates = bool(_NEGATE.search(batch_text))
+    agrees = bool(_AFFIRM.search(batch_text)) and not negates
     rows = session.scalars(select(Intel).where(Intel.chat_id == chat_id, Intel.confirmed.is_(False))).all()
     for row in rows:
         if row.kind not in NUMERIC:
             continue
-        repeated = row.message_id not in batch_ids and len(row.value) >= 6 and row.value in gaps
+        repeated = row.message_id not in batch_ids and len(row.value) >= 6 and row.value in gaps and not negates
         if repeated or (agrees and row.value in read_back):
             row.confirmed = True
             confirmed.append(row.value)

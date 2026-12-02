@@ -155,7 +155,9 @@ def _fits(profile: dict, term: str) -> bool:
 def _own_term(profile: dict, goi_b: str) -> str:
     """A fixed identity that A got wrong: the nearest term that fits it."""
     swapped = _SWAP.get(goi_b, goi_b)
-    if swapped != goi_b and _fits(profile, swapped):
+    # Same position, other gender ("chị" -> "anh"), only when it also fits the age closely:
+    # a 72-year-old woman called "chú" is "bà", not "cô".
+    if swapped != goi_b and _fits(profile, swapped) and abs(_age(profile) - _ROLE[swapped][1]) <= 15:
         return swapped
     gender, age = (profile.get("gioi") or "").lower(), _age(profile)
     if not age:
@@ -204,9 +206,13 @@ def plan(profile: dict, persona_id: str, a_text: str, memory: dict, a_name: str 
         card = adapt_profile(profile, locked.get("goi_B", "")) if is_flexible(profile, persona_id) else profile
         if memory.get("da_dinh_chinh"):
             locked = {**locked, "dinh_chinh": ""}  # said once already; keep it until then
-        if locked.get("doan") and _gender_from_name(a_name) and locked["toi_xung"] in ("em", "cháu", "tôi"):
-            word, guessed = _address_for_a(locked["toi_xung"], locked.get("A_xung", ""), a_name, card)
-            locked = {**locked, "goi_A": word, "doan": guessed}
+        if locked.get("doan"):
+            # goi_A was a guess: A introducing itself ("Chị là Lan…") or its name settles it.
+            a_self = detect(a_text)["A_xung"] or locked.get("A_xung", "")
+            if a_self != locked.get("A_xung", "") or _gender_from_name(a_name):
+                word, guessed = _address_for_a(locked["toi_xung"], a_self, a_name, card)
+                if word:
+                    locked = {**locked, "goi_A": word, "doan": guessed, "A_xung": a_self}
         card = {**card, "xung_ho": locked["toi_xung"], "goi_nguoi_la": locked["goi_A"]}
         return locked, card
     seen = detect(a_text)
@@ -284,7 +290,24 @@ def check(reply: str, plan_: dict) -> list[str]:
             break
     if me not in ("tôi", "mình") and "tôi" not in allowed and re.search(rf"(?i){_W}tôi{_E}", body):
         issues.append("xung_ho_tron:tôi")
+    if me in KIN and me != you and not plan_.get("dinh_chinh") and _reversed(body, me):
+        issues.append(f"xung_ho_dao:{me}")
     return issues
+
+
+_PREP = r"(cho|với|giúp|giùm|hộ|của|để|là|nghe|bảo|nói|thì|gọi|nhắn|hỏi|chờ|đợi|cùng|như|mà)"
+
+
+def _reversed(body: str, me: str) -> bool:
+    """B's own word used to address A: "Em hiểu rồi chị…", "chị ơi", "chào chị" when B is chị."""
+    for sentence in re.split(r"(?<=[.!?…\n])\s+", body):
+        text = sentence.strip()
+        if re.search(rf"(?i){_W}{me}\s+ơi{_E}", text) or re.search(rf"(?i){_W}(chào|thưa|dạ|cảm\s+ơn|cám\s+ơn)\s+{me}{_E}", text):
+            return True
+        tail = re.search(rf"(?i)([\wÀ-ỹ]+)\s*,?\s+{me}\s*[.!?…]*$", text)
+        if tail and not re.fullmatch(rf"(?i){_PREP}", tail.group(1)):
+            return True
+    return False
 
 
 def correction_line(plan_: dict, profile: dict) -> str:

@@ -16,7 +16,7 @@ from sqlalchemy import func, select, update as sql_update
 from app.agent.textutil import mask_labeled_otp
 from app.agentb.chats import create_chat, receive
 from app.agentb.personas import seed_personas
-from app.agentb.runner import Runner
+from app.agentb.runner import PartialSend, Runner
 from app.agentb.turn import commit_turn, draft_turn
 from app.config import get_settings
 from app.database import init_database, make_engine, make_session_factory
@@ -360,8 +360,13 @@ def business_runner(factory, provider, settings, allowed, api) -> Runner:
         if where is None:
             return False
         conn, peer = where
-        for part in parts:
-            api("sendMessage", {"business_connection_id": conn, "chat_id": peer, "text": part, "link_preview_options": {"is_disabled": True}})
+        for index, part in enumerate(parts):
+            try:
+                api("sendMessage", {"business_connection_id": conn, "chat_id": peer, "text": part, "link_preview_options": {"is_disabled": True}})
+            except Exception:
+                if index == 0:
+                    raise
+                raise PartialSend(index) from None
         return True
 
     runner.senders["telegram"] = send

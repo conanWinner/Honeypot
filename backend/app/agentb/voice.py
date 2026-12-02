@@ -29,9 +29,9 @@ _BANDS: dict[str, dict] = {
     },
     # 25-39: short, a few abbreviations, fewer "ạ".
     "tre": {
-        "case": "normal", "max_chars": 110, "drop_final_period": True, "abbrev_rate": 0.45, "strip_marks": 0.05, "ms_per_char": 40,
-        "abbrev": {"không": "ko", "được": "đc", "rồi": "r", "chuyển khoản": "ck", "tài khoản": "tk"},
-        "habits": "Người trẻ đi làm: nhắn gọn, thỉnh thoảng viết tắt (ko, đc, r, ck, tk), ít 'ạ', không văn vẻ.",
+        "case": "normal", "max_chars": 100, "drop_final_period": True, "abbrev_rate": 0.6, "strip_marks": 0.05, "ms_per_char": 40,
+        "abbrev": {"không": "ko", "được": "đc", "rồi": "r", "biết": "bt", "chuyển khoản": "ck", "tài khoản": "tk"},
+        "habits": "Người trẻ đi làm: nhắn gọn, hay viết tắt (ko, đc, r, ck, tk), hay dùng 'ủa', 'hả', 'nha', 'á', ít 'ạ', không dùng '...', không văn vẻ, không than thở dài.",
         "vi_du": ["{Me} đang làm, tí {me} xem nha", "Phí gì mà nhiều vậy, {me} ko hiểu lắm"],
     },
     # under 25: lowercase, abbreviations, "á", "nha", ":))".

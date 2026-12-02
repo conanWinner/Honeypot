@@ -448,7 +448,9 @@ def inspect_outbound(text: str, allowed_numbers: set[str], persona_id: str | Non
             continue
         if number in allowed_numbers:
             continue
-        if any(number in known or known in number for known in allowed_numbers if known):
+        # Part of a known number (reading back the last digits) is fine; a known number with
+        # extra digits added is a different number.
+        if any(number in known for known in allowed_numbers if known):
             continue
         violations.append("unknown_number")
         break
