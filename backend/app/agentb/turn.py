@@ -507,10 +507,10 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
         if not hard:
             reply = text
             break
-        feedback = hard + ([address.feedback_note(plan)] if any(i.startswith("xung_ho") for i in hard) else [])
+        feedback = hard + ([address.feedback_note(plan)] if any(i.startswith(("xung_ho", "chua_dinh_chinh")) for i in hard) else [])
     if not reply:
         fallback = True
-        reply = fallback_line(profile, earlier, f"{chat.id}:{chat.turn}")
+        reply = address.correction_line(plan, profile) if plan.get("dinh_chinh") else fallback_line(profile, earlier, f"{chat.id}:{chat.turn}")
         if out is None:
             out = BReply(muc_tieu="tu_nhien", tra_loi=reply)
     if not split and stream_used and isinstance(out, BReply):
@@ -525,6 +525,8 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
     out_dict["tra_loi"] = reply
     verified = intel_mod.verified_scam_values(session, chat.id)
     memory["hoi_ma"] = asks
+    if plan.get("dinh_chinh") and address.corrected(reply):
+        memory["da_dinh_chinh"] = True
     if out_dict.get("tu_nhan"):
         memory["tu_nhan"] = (memory.get("tu_nhan") or []) + [item[:160] for item in out_dict["tu_nhan"][:3]]
     if out_dict.get("goi_toi_la"):
