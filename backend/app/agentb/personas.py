@@ -36,6 +36,7 @@ DEFAULT_PROFILE: dict = {
     "tinh_cach": "hợp tác, dễ lo, hơi cả tin nhưng cẩn thận chuyện tiền, hay hỏi lại cho chắc",
     "hoan_canh": "chồng đi làm xa, hai con đang đi học, có ít tiền tiết kiệm trong tài khoản",
     "cach_nhan": "câu ngắn, có dấu nhưng hay gõ vội, thỉnh thoảng dùng 'ạ', 'nhé', '...'",
+    "linh_hoat": True,
     "thong_tin_gia": {
         "ho_ten": "Phạm Thị Hạnh",
         "sdt": "0936000555",
@@ -171,4 +172,15 @@ def generate_profile(description: str, provider) -> dict:
         if len(digits) < 9:
             fake[key] = value
     card["thong_tin_gia"] = fake
+    return normalize_card(card)
+
+
+def normalize_card(card: dict) -> dict:
+    """One plain word each for xung_ho and goi_nguoi_la ('Anh/chị' -> 'anh'), lowercase gender."""
+    from app.agentb.address import _single
+
+    card = dict(card)
+    card["gioi"] = (card.get("gioi") or "").strip().lower()
+    card["xung_ho"] = _single(card.get("xung_ho", "")) or "tôi"
+    card["goi_nguoi_la"] = _single(card.get("goi_nguoi_la", "")) or "bạn"
     return card
