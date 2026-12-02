@@ -23,6 +23,7 @@ from sqlalchemy import select
 from app.agent.textutil import pack
 from app.agent.policy import inspect_outbound, needs_guard, reply_novelty
 from app.agent.textutil import digit_runs, fold
+from app.agentb import address
 from app.agentb import intel as intel_mod
 from app.agentb import risk
 from app.agentb.personas import fake_numbers
@@ -80,6 +81,7 @@ class Draft:
     a_text: str = ""
     verified: list[str] = field(default_factory=list)
     analysed: bool = False
+    profile: dict | None = None
 
 
 _ANALYSIS_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="b-analysis")
@@ -182,16 +184,17 @@ def _excuses_used(replies: list[str]) -> dict:
     return counts
 
 
-def build_context(session, chat: Chat, batch: list[ChatMessage], provider, rows: list[dict], otp_allowed: bool) -> tuple[dict, list[dict]]:
+def build_context(session, chat: Chat, batch: list[ChatMessage], provider, rows: list[dict], otp_allowed: bool, profile: dict | None = None, plan: dict | None = None) -> tuple[dict, list[dict]]:
     past = history(session, chat.id)
     batch_text = "\n".join(message.content for message in batch)
     hints = _hints(session, (all_a_text(session, chat.id))[-1500:] or batch_text, provider)
     memory = chat.memory or {}
-    profile = dict(chat.persona_snapshot or {})
+    profile = dict(profile if profile is not None else (chat.persona_snapshot or {}))
     if memory.get("tu_nhan"):
         profile["da_tu_nhan"] = memory["tu_nhan"][-12:]
     context = {
         "ho_so": profile,
+        **({"xung_ho": {"toi_xung": plan["toi_xung"], "goi_A": plan["goi_A"], "vi_sao": plan["ly_do"]}} if plan else {}),
         "goi_toi_la": memory.get("goi_toi_la", ""),
         "hoi_thoai_gan": [{"ai": m.role, "noi": m.content} for m in past],
         "tin_moi_cua_A": [m.content for m in batch],
@@ -214,7 +217,7 @@ def build_context(session, chat: Chat, batch: list[ChatMessage], provider, rows:
 # --- checks --------------------------------------------------------------------
 
 
-def check_reply(reply: str, a_text: str, earlier: list[str], allowed: set[str], otp: str, otp_allowed: bool) -> list[str]:
+def check_reply(reply: str, a_text: str, earlier: list[str], allowed: set[str], otp: str, otp_allowed: bool, plan: dict | None = None) -> list[str]:
     issues: list[str] = []
     body = (reply or "").strip()
     if not body:
@@ -241,6 +244,8 @@ def check_reply(reply: str, a_text: str, earlier: list[str], allowed: set[str], 
         issues.append("bat_noi_lai")
     if re.search(r"\b\w+/\w+\b", body) and re.search(r"(?i)\b(anh/chị|chị/anh|em/mình|cô/chú|bác/cô)\b", body):
         issues.append("xung_ho_gach")
+    if plan:
+        issues += address.check(body, plan)
     return issues
 
 
@@ -432,9 +437,11 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
     batch_text = "\n".join(m.content for m in batch)
     asks = int(memory.get("hoi_ma", 0)) + (1 if _CODE_ASK.search(batch_text) else 0)
     otp_allowed = asks >= 2
-    context, hints = build_context(session, chat, batch, provider, rows, otp_allowed)
     a_text = all_a_text(session, chat.id)
-    profile = chat.persona_snapshot or {}
+    a_name = next((r["value"] for r in rows if r["kind"] == "name"), "")
+    plan, profile = address.plan(chat.persona_snapshot or {}, chat.persona_id or "", a_text, memory, a_name, memory.get("goi_toi_la", ""))
+    memory["xung_ho"] = plan
+    context, hints = build_context(session, chat, batch, provider, rows, otp_allowed, profile, plan)
     allowed = fake_numbers(profile) | set(digit_runs(a_text))
     if memory.get("ma_gia"):
         if otp_allowed:
@@ -480,7 +487,7 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
             break
         timings.append({"buoc": f"goi_chinh_{attempt + 1}", "ms": int((time.perf_counter() - t0) * 1000)})
         text = (candidate.tra_loi or "").strip()
-        issues = check_reply(text, a_text, earlier, allowed, memory.get("ma_gia", ""), otp_allowed)
+        issues = check_reply(text, a_text, earlier, allowed, memory.get("ma_gia", ""), otp_allowed, plan)
         hard = [item for item in issues if item not in _SOFT]
         guard_note = ""
         if not hard and not getattr(provider, "is_mock", False) and needs_guard(text):
@@ -489,7 +496,7 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
             timings.append({"buoc": "kiem_an_toan", "ms": int((time.perf_counter() - t1) * 1000)})
             if not ok:
                 guard_note = "guard"
-                if safe and not [i for i in check_reply(safe, a_text, earlier, allowed, memory.get("ma_gia", ""), otp_allowed) if i not in _SOFT]:
+                if safe and not [i for i in check_reply(safe, a_text, earlier, allowed, memory.get("ma_gia", ""), otp_allowed, plan) if i not in _SOFT]:
                     candidate.tra_loi = safe
                     text = safe
                 else:
@@ -499,7 +506,7 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
         if not hard:
             reply = text
             break
-        feedback = hard
+        feedback = hard + ([address.feedback_note(plan)] if any(i.startswith("xung_ho") for i in hard) else [])
     if not reply:
         fallback = True
         reply = fallback_line(profile, earlier, f"{chat.id}:{chat.turn}")
@@ -538,6 +545,7 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
         "muc_truoc": chat.risk_level,
         "so_tin_A": len(batch),
         "mock": bool(getattr(provider, "is_mock", False)),
+        "xung_ho": {k: plan.get(k) for k in ("toi_xung", "goi_A", "goi_B", "ly_do")},
     }
     return Draft(
         chat_id=chat.id,
@@ -557,6 +565,7 @@ def draft_turn(session, chat: Chat, provider, settings) -> Draft | None:
         analysis_ready=analysis_ready,
         a_text=a_text,
         verified=verified,
+        profile=profile,
     )
 
 
@@ -635,4 +644,6 @@ def commit_turn(session, chat: Chat, draft: Draft) -> list[ChatMessage]:
     chat.risk_history = (chat.risk_history or []) + draft.history
     chat.risk_level = draft.level
     chat.memory = draft.memory
+    if draft.profile and draft.profile != chat.persona_snapshot:
+        chat.persona_snapshot = draft.profile
     return sent

@@ -267,6 +267,11 @@ thong_tin_gia:              # đưa ra khi A đòi; không phải thông tin th�
   - A gọi B là "chị", hoặc đoán B làm nghề gì: B được phép nhận theo, nếu chưa mâu thuẫn với điều đã nói.
   - Mọi chi tiết B đã nói ra được ghi vào `memory`, để B không tự mâu thuẫn.
   - Thẻ lúc bắt đầu cùng các chi tiết nhận thêm được lưu trong `persona_snapshot`.
+- **Xưng hô do code quyết, không để model tự chọn** (`app/agentb/address.py`, thêm 02/12/2026 sau khi demo thấy A gọi "chị" mà B gọi lại A là "chị"):
+  - Đọc tin của A: A gọi B là gì (chị, ông, em, bạn…) và A tự xưng là gì (tôi, em, cháu…).
+  - Vai mặc định (`linh_hoat`) trở thành đúng người A tưởng: A gọi "ông" thì B là ông 67 tuổi, tên và họ tên giả đổi theo giới. Vai cố định giữ giới và tuổi, chỉ theo A khi từ đó hợp (A gọi chàng 22 tuổi là "chị" thì B vẫn xưng "tôi").
+  - Ra một cặp `toi_xung` / `goi_A` (chị/em, ông/cháu, em/anh, mình/bạn…), đưa vào ngữ cảnh như luật cứng và khóa trong `memory.xung_ho` khi A đã gọi B.
+  - Câu trả lời dùng từ xưng hô khác cặp đó, hoặc trộn "tôi" với "chị", bị code bắt và viết lại.
 
 ## 6. Chiến thuật moi thông tin
 
