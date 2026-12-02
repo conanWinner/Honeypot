@@ -1,5 +1,7 @@
 """Xưng hô of agent B (app/agentb/address.py). Runs on the mock provider."""
 
+import re
+
 import pytest
 
 from app.agentb.address import check, correction_line, corrected, detect, plan
@@ -67,6 +69,9 @@ def test_fixed_card_keeps_identity_and_corrects_once():
     assert (p["toi_xung"], p["goi_A"], p["dinh_chinh"]) == ("ông", "cháu", "")
     p, _ = plan(OLD_MAN, "ong-sau", "Em ơi, anh bên shop đây", {})
     assert p["toi_xung"] == "ông" and p["dinh_chinh"]
+    # "bạn" in a mass message is not a mistake worth correcting.
+    p, _ = plan(OLD_MAN, "ong-sau", "Chúc mừng bạn đã trúng thưởng, bạn đóng phí để nhận", {})
+    assert (p["toi_xung"], p["goi_A"], p["dinh_chinh"]) == ("ông", "cháu", "")
 
 
 def test_owner_profile_from_answers():
@@ -106,7 +111,7 @@ def test_turn_uses_plan_and_saves_adapted_card(app):
         session.commit()
         draft = draft_turn(session, chat, provider, settings)
         assert draft.trace["xung_ho"]["toi_xung"] == "ông"
-        assert "ông" in draft.parts[0].lower() or "cháu" in draft.parts[0].lower()
+        assert re.search(r"(ông|ong|cháu|chau)", draft.parts[0].lower())
         finish_analysis(draft, 1, 5)
         commit_turn(session, chat, draft)
         session.commit()

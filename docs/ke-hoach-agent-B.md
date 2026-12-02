@@ -277,6 +277,20 @@ thong_tin_gia:              # đưa ra khi A đòi; không phải thông tin th�
   - Danh tính cố định (chủ tài khoản, vai mẫu) mà A gọi sai giới hoặc lệch tuổi nhiều: B xưng theo danh tính thật (A gọi "chị" với nam 30 tuổi thì B xưng "anh") và BẮT BUỘC đính chính ("anh là đàn ông mà em, không phải chị"). Câu thiếu đính chính bị code bắt viết lại; hỏng cả hai lần thì câu dự phòng cũng đính chính. Chưa đính chính được thì lượt sau vẫn phải làm; đã làm rồi thì ghi `memory.da_dinh_chinh` và không nhắc lại.
   - Câu trả lời dùng từ xưng hô khác cặp đó, hoặc trộn "tôi" với "chị", bị code bắt và viết lại.
 
+- **Giọng văn theo tuổi** (`app/agentb/voice.py`, thêm 02/12/2026): code chọn giọng theo nhóm tuổi, vai mẫu giữ giọng riêng trong `STYLES`.
+
+  | Nhóm | Cách gõ |
+  |---|---|
+  | Từ 60 | Câu ngắn, viết đủ chữ, "...", "??", không emoji, không từ công nghệ. Khoảng 30% cuộc chat gõ không dấu |
+  | 40–59 | Câu đủ ý, có dấu, "nhé", "ạ" |
+  | 25–39 | Gọn, thỉnh thoảng ko, đc, r, ck, tk |
+  | Dưới 25 | Viết thường, ko, đc, r, j, z, "á", "nha", thỉnh thoảng ":))" |
+
+  - Biết vùng thì thêm từ địa phương nhẹ (Nam: nha, nè; Trung: rứa, mô; Bắc: thế, nhé).
+  - Áp dụng hai lớp: thói quen và 2–3 câu mẫu đưa vào ngữ cảnh (`giong_van`), rồi `app.agent.humanize` chỉnh câu cuối (bỏ dấu, viết tắt, chữ thường). Không đụng số và nghĩa.
+  - Người dùng có mô tả riêng thì `cach_nhan` của họ được ưu tiên.
+  - A gọi "bạn" (kiểu tin nhắn hàng loạt) thì B xưng theo tuổi thật nhưng không đính chính.
+
 ## 6. Chiến thuật moi thông tin
 
 **Hợp tác nhưng vướng mắc.** B luôn tỏ ra muốn làm theo, nhưng gặp một trở ngại vô hại buộc A phải đưa thêm thông tin:
